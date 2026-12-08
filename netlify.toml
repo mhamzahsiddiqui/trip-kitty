@@ -5,6 +5,9 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # These values are not secret (the DB name and sender address appear in the code and docs),
+  # so Netlify's secrets scanner should not fail the build if they are set as env vars.
+  SECRETS_SCAN_OMIT_KEYS = "MONGODB_DB,EMAIL_FROM,APP_URL"
 
 [functions]
   node_bundler = "esbuild"
