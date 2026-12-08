@@ -135,8 +135,19 @@ export function computeShares(
   return { amount, shares: splitAmount(amount, weights) };
 }
 
+export interface Balances {
+  /** Positive = gets money back, negative = owes. */
+  net: Record<MemberId, Paise>;
+  /** Each person's share of all expenses. */
+  share: Record<MemberId, Paise>;
+  /** What each person paid for expenses (payments between people excluded). */
+  paid: Record<MemberId, Paise>;
+  /** Total spent on expenses. */
+  total: Paise;
+}
+
 /** Net position per member: positive = gets money back, negative = owes. */
-export function balances(members: readonly Pick<Member, 'id'>[], entries: readonly LedgerEntry[]) {
+export function balances(members: readonly Pick<Member, 'id'>[], entries: readonly LedgerEntry[]): Balances {
   const net: Record<MemberId, Paise> = {};
   const share: Record<MemberId, Paise> = {};
   const paid: Record<MemberId, Paise> = {};
