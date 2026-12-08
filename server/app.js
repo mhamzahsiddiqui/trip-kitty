@@ -96,6 +96,23 @@ function buildEntry(body, trip) {
   return { kind, desc, amount, paidBy: body.paidBy, date, split, shares: r.shares };
 }
 
+/** Turn MongoDB connection failures into a message that says what to fix (no secrets included). */
+function describeDbError(err) {
+  const name = err?.name || '';
+  const msg = String(err?.message || '');
+  if (!/^Mongo/.test(name) && !/querySrv|ECONNREFUSED|ENOTFOUND|Server selection timed out/i.test(msg)) return null;
+  if (/auth|Authentication failed|bad auth/i.test(msg)) {
+    return "Can't connect to the database: the username or password in MONGODB_URI is wrong.";
+  }
+  if (/querySrv|ENOTFOUND/i.test(msg)) {
+    return "Can't connect to the database: the cluster address in MONGODB_URI can't be found. Check the connection string.";
+  }
+  if (/Server selection timed out|ECONNREFUSED|timed out|whitelist|IP/i.test(msg)) {
+    return "Can't connect to the database: Atlas refused or timed out. Check the cluster is running (not paused) and Network Access allows 0.0.0.0/0.";
+  }
+  return "Can't connect to the database right now. Try again in a minute.";
+}
+
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 export function createApp() {
@@ -105,7 +122,20 @@ export function createApp() {
 
   const r = express.Router();
 
-  r.get('/health', (req, res) => res.json({ ok: true, emailEnabled: emailEnabled() }));
+  // Health check. Also pings the database so a bad MONGODB_URI or a paused cluster shows up here.
+  r.get(
+    '/health',
+    wrap(async (req, res) => {
+      let database = 'ok';
+      try {
+        const db = await getDb();
+        if (typeof db.command === 'function') await db.command({ ping: 1 });
+      } catch (e) {
+        database = describeDbError(e) || e.message;
+      }
+      res.status(database === 'ok' ? 200 : 503).json({ ok: database === 'ok', database, emailEnabled: emailEnabled() });
+    }),
+  );
 
   // Create a trip
   r.post(
@@ -308,6 +338,11 @@ export function createApp() {
   app.use((req, res) => res.status(404).json({ error: 'Not found' }));
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
+    const dbMessage = describeDbError(err);
+    if (dbMessage) {
+      console.error('Database error:', err.name, err.message);
+      return res.status(503).json({ error: dbMessage });
+    }
     const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
     if (status >= 500 && !err.expose) console.error(err);
     res.status(status).json({ error: err.expose || status < 500 ? err.message : 'Something went wrong on the server. Try again.' });
