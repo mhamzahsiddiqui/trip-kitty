@@ -97,17 +97,24 @@ function buildEntry(body, trip) {
 }
 
 /** Turn MongoDB connection failures into a message that says what to fix (no secrets included). */
-function describeDbError(err) {
+export function describeDbError(err) {
   const name = err?.name || '';
   const msg = String(err?.message || '');
   if (!/^Mongo/.test(name) && !/querySrv|ECONNREFUSED|ENOTFOUND|Server selection timed out/i.test(msg)) return null;
+  if (name === 'MongoParseError' || name === 'MongoInvalidArgumentError') {
+    return "Can't connect to the database: MONGODB_URI is not a valid connection string (special characters in the password must be URL-encoded).";
+  }
   if (/auth|Authentication failed|bad auth/i.test(msg)) {
     return "Can't connect to the database: the username or password in MONGODB_URI is wrong.";
   }
   if (/querySrv|ENOTFOUND/i.test(msg)) {
     return "Can't connect to the database: the cluster address in MONGODB_URI can't be found. Check the connection string.";
   }
-  if (/Server selection timed out|ECONNREFUSED|timed out|whitelist|IP/i.test(msg)) {
+  // Atlas rejects IPs missing from its access list during the TLS handshake ("SSL alert number 80").
+  if (/SSL alert|tlsv1 alert|SSL routines|whitelist|access list/i.test(msg)) {
+    return "Can't connect to the database: Atlas rejected this server's IP. In Atlas > Network Access, add 0.0.0.0/0 and wait until it shows Active.";
+  }
+  if (/Server selection timed out|ECONNREFUSED|timed out/i.test(msg)) {
     return "Can't connect to the database: Atlas refused or timed out. Check the cluster is running (not paused) and Network Access allows 0.0.0.0/0.";
   }
   return "Can't connect to the database right now. Try again in a minute.";
@@ -131,6 +138,8 @@ export function createApp() {
         const db = await getDb();
         if (typeof db.command === 'function') await db.command({ ping: 1 });
       } catch (e) {
+        // The raw error goes to the function log so unknown failures can still be diagnosed.
+        console.error('Health check database error:', e.name, e.code ?? '', e.message);
         database = describeDbError(e) || e.message;
       }
       res.status(database === 'ok' ? 200 : 503).json({ ok: database === 'ok', database, emailEnabled: emailEnabled() });
