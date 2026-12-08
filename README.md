@@ -1,0 +1,96 @@
+# Trip Kitty
+
+Split trip expenses with friends. There's no limit on how many expenses you can add, and friends don't need an account: each trip has its own secret link.
+
+- **Frontend:** React 18 + Vite (`src/`)
+- **Backend:** Node.js + Express (`server/`), deployed as a Netlify Function (`netlify/functions/api.js`)
+- **Database:** MongoDB Atlas, free M0 cluster
+- **Email:** Resend, free tier, for invites and payment reminders
+- **Shared maths:** `shared/money.js` holds the split, balance and settle-up logic. The browser and the server both use it, and the server always recalculates shares itself.
+
+## Features
+
+- Trips with people. Each person can have a mobile number and email (both optional).
+- Expenses split equally, by exact amounts, by percentages or by shares.
+- Balances, and a "fewest payments" settle-up plan.
+- **Mark as paid** to record settle-up payments.
+- **Invite** and **Remind** buttons:
+  - An automatic email through Resend, with limits so your free quota isn't burned: one invite per person every 10 minutes, one reminder per person per hour, and 25 emails per trip per day.
+  - WhatsApp, SMS and email-app links with the message filled in. These are free, and you tap send.
+- "Which one is you?" picker, stored on each device, so you see "You owe ₹X" at a glance.
+- The page refreshes every 20 seconds so everyone sees each other's changes.
+
+## Project layout
+
+```
+trip-kitty/
+├─ index.html, vite.config.js      Vite + React setup
+├─ src/                            React app (pages/, components/, lib/)
+├─ shared/money.js                 Split + settle-up maths (with tests)
+├─ server/app.js                   Express API (all routes)
+├─ server/db.js                    MongoDB connection (reused across invocations)
+├─ server/email.js                 Resend emails
+├─ server/local.js                 Runs the API locally on :8787
+├─ netlify/functions/api.js        Express wrapped for Netlify Functions
+└─ netlify.toml                    Build settings + /api and SPA redirects
+```
+
+## 1. Set up MongoDB Atlas (free)
+
+1. Sign up at <https://www.mongodb.com/cloud/atlas/register>.
+2. Create a cluster and pick the **free (M0)** tier. Choose the AWS Mumbai region (ap-south-1) for lower latency in India.
+3. Under **Database Access**, add a database user with a password.
+4. Under **Network Access**, add `0.0.0.0/0`. Netlify Functions don't have fixed IP addresses, so this is needed. Access is still protected by the user and password.
+5. Click **Connect → Drivers** and copy the connection string. Replace `<password>` with your user's password.
+
+## 2. Set up Resend (free)
+
+1. Sign up at <https://resend.com> and create an **API key**.
+2. Until you verify a domain, Resend only delivers to **your own** sign-up email, using the sender `onboarding@resend.dev`. That's fine for testing.
+3. To email your friends, go to **Domains** in Resend, add a domain you own and add the DNS records it shows. Then set `EMAIL_FROM` to something like `Trip Kitty <hello@yourdomain.com>`.
+
+If you skip Resend, the app still works. The automatic email button is hidden, and WhatsApp, SMS and copy still work.
+
+## 3. Run locally
+
+```bash
+npm install
+npm run dev               # open http://localhost:8673  (API runs on :8787 behind it)
+npm test                  # maths + API tests (no database needed)
+```
+
+No setup is needed to try it locally. Without `MONGODB_URI`, trips are saved to `.data/dev-db.json`.
+When you're ready for the real database and emails: `cp .env.example .env`, fill in `MONGODB_URI` and `RESEND_API_KEY`, and restart `npm run dev`.
+
+## 4. Deploy to Netlify
+
+1. Push this folder to a GitHub repo.
+2. In Netlify, choose **Add new site → Import from Git** and pick the repo. The build settings are read from `netlify.toml`.
+3. Under **Site configuration → Environment variables**, add:
+   - `MONGODB_URI`
+   - `MONGODB_DB` (optional, defaults to `tripkitty`)
+   - `RESEND_API_KEY`
+   - `EMAIL_FROM`
+   - `APP_URL` (optional; Netlify's own site URL is used if it's not set)
+4. Deploy. The API is served at `https://<your-site>.netlify.app/api/health`.
+
+You can also deploy from the terminal: `npm i -g netlify-cli`, then `netlify login`, `netlify init` and `netlify deploy --prod`.
+
+## API
+
+All routes are under `/api`. `:key` is the trip's secret link key.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| GET | `/health` | Status, and whether email is configured |
+| POST | `/trips` | Create a trip `{ name, currency, members:[{name, phone, email}] }` |
+| GET | `/trips/:key` | Get a trip with all its expenses and payments |
+| PATCH | `/trips/:key` | Rename the trip or change its currency |
+| DELETE | `/trips/:key` | Delete the trip and all its entries |
+| POST / PATCH / DELETE | `/trips/:key/members[/:id]` | Add, edit or remove a person (only if they have no expenses) |
+| POST / PUT / DELETE | `/trips/:key/entries[/:id]` | Expenses (`kind: "expense"`) and payments (`kind: "payment"`). Amounts are integers in paise. |
+| POST | `/trips/:key/email` | `{ type: "invite" \| "remind", memberId, fromMemberId }` sends an email through Resend |
+
+## Security note
+
+Anyone with a trip link can view and edit that trip. The key is 24 random characters, so it can't be guessed, but treat the link like a group password and share it only with the people on the trip.

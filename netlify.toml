@@ -1,0 +1,23 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["express"]
+
+# Backend: every /api/* call goes to the Node.js (Express) function
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+
+# Frontend: single-page app, so /t/<link> loads React
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
