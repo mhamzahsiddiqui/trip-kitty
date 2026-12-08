@@ -10,7 +10,7 @@ import type { Member } from '../shared/types';
 let server: Server | undefined;
 let base: string;
 
-beforeAll(async () => {
+beforeAll(() => {
   setDbForTests(createMemoryDb());
   delete process.env.RESEND_API_KEY;
   server = createApp().listen(0);
@@ -21,8 +21,7 @@ afterAll(() => server?.close());
 const call = async (method: string, path: string, body?: unknown) => {
   const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const text = await res.text();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- responses are asserted on below
-  return { status: res.status, body: text ? (JSON.parse(text) as any) : null };
+  return { status: res.status, body: text ? JSON.parse(text) : null };
 };
 
 test('full trip flow', async () => {

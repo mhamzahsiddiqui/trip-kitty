@@ -28,11 +28,11 @@ export default function ExpenseSheet({ trip, entry, defaultPayer, onSave, onDele
   const [amountStr, setAmountStr] = useState(entry ? String(entry.amount / 100) : '');
   const [date, setDate] = useState(entry?.date || today());
   const [paidBy, setPaidBy] = useState<MemberId>(entry?.paidBy || defaultPayer || ms[0]?.id || '');
-  const [type, setType] = useState<SplitType>(entry?.split?.type || 'equal');
+  const [type, setType] = useState<SplitType>(entry?.split.type ?? 'equal');
   const [include, setInclude] = useState<Split['include']>(
-    entry?.split?.include || Object.fromEntries((entry ? Object.keys(entry.shares || {}) : ms.map((m) => m.id)).map((id) => [id, true])),
+    entry?.split.include ?? Object.fromEntries((entry ? Object.keys(entry.shares) : ms.map((m) => m.id)).map((id) => [id, true])),
   );
-  const [vals, setVals] = useState<Split['vals']>(entry?.split?.vals || {});
+  const [vals, setVals] = useState<Split['vals']>(entry?.split.vals ?? {});
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState('');
 
@@ -44,7 +44,7 @@ export default function ExpenseSheet({ trip, entry, defaultPayer, onSave, onDele
   }, [amount, type, include, vals, ms, trip.currency]);
 
   const error = result.error || (!desc.trim() ? 'Add a description' : '');
-  const count = Object.keys(result.shares || {}).length;
+  const count = Object.keys(result.shares ?? {}).length;
   const shareOf = (id: MemberId) => result.shares?.[id] ?? 0;
   const unit = type === 'exact' ? (trip.currency === 'INR' ? '₹' : '') : type === 'percent' ? '%' : '×';
 

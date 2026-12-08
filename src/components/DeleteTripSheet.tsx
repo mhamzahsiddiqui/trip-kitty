@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Sheet from './Sheet';
 import { api, ApiError, errorMessage } from '../api';
 import { forgetTrip } from '../lib/local';
-import { useToast } from './Toast';
+import { useToast } from './toast-context';
 
 import type { Trip } from '../../shared/types';
 

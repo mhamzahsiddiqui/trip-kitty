@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { waNumber } from '../../shared/money';
 import { copyText, timeAgo } from '../lib/util';
-import { useToast } from './Toast';
+import { useToast } from './toast-context';
 import type { Member } from '../../shared/types';
 
 interface Props {

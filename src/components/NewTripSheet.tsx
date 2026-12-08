@@ -4,7 +4,7 @@ import Sheet from './Sheet';
 import { CURRENCIES } from '../../shared/money';
 import { api, errorMessage } from '../api';
 import { rememberTrip, setMe } from '../lib/local';
-import { useToast } from './Toast';
+import { useToast } from './toast-context';
 
 import type { Currency, MemberInput } from '../../shared/types';
 

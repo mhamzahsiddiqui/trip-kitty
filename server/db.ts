@@ -48,15 +48,13 @@ export async function getDb(): Promise<Db> {
   }
   const client = await clientPromise;
   const db = client.db(process.env.MONGODB_DB || 'tripkitty');
-  if (!indexesReady) {
-    indexesReady = Promise.all([
-      db.collection<TripDoc>('trips').createIndex({ key: 1 }, { unique: true }),
-      db.collection<EntryDoc>('entries').createIndex({ tripId: 1, date: -1 }),
-    ]).catch((e: unknown) => {
-      indexesReady = null;
-      throw e;
-    });
-  }
+  indexesReady ??= Promise.all([
+    db.collection<TripDoc>('trips').createIndex({ key: 1 }, { unique: true }),
+    db.collection<EntryDoc>('entries').createIndex({ tripId: 1, date: -1 }),
+  ]).catch((e: unknown) => {
+    indexesReady = null;
+    throw e;
+  });
   await indexesReady;
   return db;
 }

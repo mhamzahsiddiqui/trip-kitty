@@ -7,7 +7,10 @@ import Home from './pages/Home';
 import Trip from './pages/Trip';
 import './styles.css';
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root');
+if (!root) throw new Error('Missing #root element in index.html');
+
+createRoot(root).render(
   <StrictMode>
     <BrowserRouter>
       <ToastProvider>

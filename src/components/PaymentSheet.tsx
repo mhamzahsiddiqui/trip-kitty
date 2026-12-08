@@ -18,7 +18,7 @@ interface Props {
 
 export default function PaymentSheet({ trip, entry, preset, onSave, onDelete, onClose }: Props) {
   const ms = trip.members;
-  const start = entry || preset || { from: ms[0]?.id ?? '', to: ms[1]?.id ?? '', amount: 0 };
+  const start = entry ?? preset ?? { from: ms[0]?.id ?? '', to: ms[1]?.id ?? '', amount: 0 };
   const [from, setFrom] = useState<MemberId>(start.from);
   const [to, setTo] = useState<MemberId>(start.to);
   const [amountStr, setAmountStr] = useState(start.amount ? String(start.amount / 100) : '');

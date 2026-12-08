@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Sheet from './Sheet';
 import SendOptions from './SendOptions';
 import { copyText } from '../lib/util';
-import { useToast } from './Toast';
+import { useToast } from './toast-context';
 
 import type { Member, Trip } from '../../shared/types';
 

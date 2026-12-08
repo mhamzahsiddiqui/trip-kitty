@@ -4,7 +4,7 @@ import { api, ApiError, errorMessage } from '../api';
 import { balances, settlePlan, fmt } from '../../shared/money';
 import { rememberTrip, forgetTrip, getMe, setMe as saveMe } from '../lib/local';
 import { dayLabel, firstName } from '../lib/util';
-import { useToast } from '../components/Toast';
+import { useToast } from '../components/toast-context';
 import ExpenseSheet from '../components/ExpenseSheet';
 import PaymentSheet from '../components/PaymentSheet';
 import MemberSheet from '../components/MemberSheet';
@@ -41,17 +41,22 @@ export default function Trip() {
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [me, setMeState] = useState(() => getMe(tripKey));
 
-  const load = useCallback(async () => {
-    try {
-      const d = await api.getTrip(tripKey);
-      setData(d);
-      setLoadError('');
-      rememberTrip(d.trip);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) forgetTrip(tripKey);
-      setLoadError(errorMessage(e));
-    }
-  }, [tripKey]);
+  // State is only set once the request settles, never synchronously inside the effect below.
+  const load = useCallback(
+    () =>
+      api.getTrip(tripKey).then(
+        (d) => {
+          setData(d);
+          setLoadError('');
+          rememberTrip(d.trip);
+        },
+        (e: unknown) => {
+          if (e instanceof ApiError && e.status === 404) forgetTrip(tripKey);
+          setLoadError(errorMessage(e));
+        },
+      ),
+    [tripKey],
+  );
 
   // Load, then keep in sync with friends' changes while the tab is visible.
   useEffect(() => {
@@ -138,7 +143,7 @@ export default function Trip() {
       used.add(e.to);
     } else {
       used.add(e.paidBy);
-      Object.keys(e.shares || {}).forEach((id) => used.add(id));
+      Object.keys(e.shares).forEach((id) => used.add(id));
     }
   });
 
@@ -187,7 +192,7 @@ export default function Trip() {
   const groups: { date: string; items: Entry[] }[] = [];
   for (const e of entries) {
     const g = groups[groups.length - 1];
-    if (g && g.date === e.date) g.items.push(e);
+    if (g?.date === e.date) g.items.push(e);
     else groups.push({ date: e.date, items: [e] });
   }
   const maxNet = Math.max(1, ...Object.values(calc.net).map(Math.abs));
@@ -291,12 +296,12 @@ export default function Trip() {
                       <div className="r-main">
                         <span className="r-title">{e.desc}</span>
                         <span className="r-sub">
-                          {nameOf(e.paidBy)} paid · split {SPLIT_LABEL[e.split?.type] || 'equally'} between {Object.keys(e.shares || {}).length}
+                          {nameOf(e.paidBy)} paid · split {SPLIT_LABEL[e.split.type]} between {Object.keys(e.shares).length}
                         </span>
                       </div>
                       <div className="r-amt">
                         <span className="amt">{fmt(e.amount, cur)}</span>
-                        {me && e.shares?.[me] ? <span className="r-sub">your share {fmt(e.shares[me], cur)}</span> : null}
+                        {me && e.shares[me] ? <span className="r-sub">your share {fmt(e.shares[me], cur)}</span> : null}
                       </div>
                     </button>
                   ),
@@ -319,7 +324,7 @@ export default function Trip() {
           <h3>Who's up, who's down</h3>
           <div className="list">
             {trip.members.map((m) => {
-              const v = calc.net[m.id] || 0;
+              const v = calc.net[m.id] ?? 0;
               const cls = v > 0 ? 'owed' : v < 0 ? 'owe' : 'zero';
               return (
                 <div className="bal" key={m.id}>
@@ -332,7 +337,7 @@ export default function Trip() {
                     {v !== 0 && <i className={cls} style={{ width: `${(Math.abs(v) / maxNet) * 50}%` }} />}
                   </div>
                   <span className="bal-sub">
-                    Paid {fmt(calc.paid[m.id] || 0, cur)} · their share {fmt(calc.share[m.id] || 0, cur)}
+                    Paid {fmt(calc.paid[m.id] ?? 0, cur)} · their share {fmt(calc.share[m.id] ?? 0, cur)}
                   </span>
                 </div>
               );

@@ -2,7 +2,7 @@ import express, { type ErrorRequestHandler, type Request, type RequestHandler } 
 import crypto from 'node:crypto';
 import { getDb, type EntryDoc, type TripDoc } from './db';
 import { emailEnabled, sendEmail, appUrl, type MailContent } from './email';
-import { CURRENCIES, computeShares, balances, settlePlan, fmt } from '../shared/money';
+import { CURRENCIES, SPLIT_TYPES, computeShares, balances, settlePlan, fmt } from '../shared/money';
 import type { Currency, EntryInput, Member, MemberId, Split, SplitType, Trip, Entry } from '../shared/types';
 import type { Db } from 'mongodb';
 
@@ -34,8 +34,9 @@ const bodyOf = (req: Request): Body => obj(req.body);
 const idOf = (v: unknown): string => (typeof v === 'string' ? v : '');
 const param = (req: Request, name: string): string => req.params[name] ?? '';
 
+const isScalar = (v: unknown): v is string | number | boolean => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
 const str = (v: unknown, max: number, field: string, { required = false } = {}) => {
-  const s = typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim();
+  const s = isScalar(v) ? String(v).trim() : '';
   if (required && !s) throw bad(`${field} is required`);
   if (s.length > max) throw bad(`${field} is too long (max ${max} characters)`);
   return s;
@@ -43,6 +44,7 @@ const str = (v: unknown, max: number, field: string, { required = false } = {}) 
 const isDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
 const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const isCurrency = (c: unknown): c is Currency => (CURRENCIES as readonly unknown[]).includes(c);
+const isSplitType = (t: unknown): t is SplitType => (SPLIT_TYPES as readonly unknown[]).includes(t);
 const amountOf = (v: unknown) => {
   if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0 || v > 1e11) throw bad('Amount must be a positive number');
   return v;
@@ -103,13 +105,14 @@ function buildEntry(body: Body, trip: TripDoc): EntryInput & { shares?: Record<M
   const rawSplit = obj(body.split);
   const rawInclude = obj(rawSplit.include);
   const rawVals = obj(rawSplit.vals);
-  const type = (rawSplit.type || 'equal') as SplitType;
+  const type = rawSplit.type ?? 'equal';
+  if (!isSplitType(type)) throw bad('Unknown split type');
   const include: Split['include'] = {};
   const vals: Split['vals'] = {};
   for (const id of ids) {
     if (rawInclude[id]) include[id] = true;
     const v = rawVals[id];
-    if (v !== undefined && v !== null && String(v).trim() !== '') vals[id] = String(v).slice(0, 20);
+    if (isScalar(v) && String(v).trim() !== '') vals[id] = String(v).slice(0, 20);
   }
   const split: Split = { type, include, vals };
   // The server recomputes everyone's share so stored numbers always add up.
@@ -120,10 +123,8 @@ function buildEntry(body: Body, trip: TripDoc): EntryInput & { shares?: Record<M
 
 /** Turn MongoDB connection failures into a message that says what to fix (no secrets included). */
 export function describeDbError(err: unknown): string | null {
-  const e = err as { name?: unknown; message?: unknown } | null | undefined;
-  const name = String(e?.name || '');
-  const msg = String(e?.message || '');
-  if (!/^Mongo/.test(name) && !/querySrv|ECONNREFUSED|ENOTFOUND|Server selection timed out/i.test(msg)) return null;
+  const { name, message: msg } = err instanceof Error ? err : { name: '', message: '' };
+  if (!name.startsWith('Mongo') && !/querySrv|ECONNREFUSED|ENOTFOUND|Server selection timed out/i.test(msg)) return null;
   if (name === 'MongoParseError' || name === 'MongoInvalidArgumentError') {
     return "Can't connect to the database: MONGODB_URI is not a valid connection string (special characters in the password must be URL-encoded).";
   }
@@ -395,7 +396,7 @@ export function createApp() {
       res.status(503).json({ error: dbMessage });
       return;
     }
-    const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
+    const status = err.status ?? (err.type === 'entity.parse.failed' ? 400 : 500);
     if (status >= 500 && !err.expose) console.error(err);
     res.status(status).json({ error: err.expose || status < 500 ? err.message : 'Something went wrong on the server. Try again.' });
   };

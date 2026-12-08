@@ -2,6 +2,7 @@
 // (and by the tests). It supports only the calls the API makes. Data is kept in memory,
 // and saved to a JSON file when one is given, so trips survive restarts of `npm run dev`.
 // Never used on Netlify: production always needs a real MONGODB_URI.
+/* eslint-disable @typescript-eslint/require-await, @typescript-eslint/no-empty-function -- async to match the driver's API */
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Db } from 'mongodb';
@@ -25,7 +26,7 @@ export function createMemoryDb(file?: string): Db {
   let store: Record<string, Doc[]> = {};
   if (file && fs.existsSync(file)) {
     try {
-      store = JSON.parse(fs.readFileSync(file, 'utf8'));
+      store = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, Doc[]>;
     } catch {
       store = {};
     }
@@ -37,8 +38,7 @@ export function createMemoryDb(file?: string): Db {
   };
 
   function collection(name: string) {
-    store[name] ||= [];
-    const docs = () => store[name]!;
+    const docs = () => (store[name] ??= []);
     return {
       createIndex: async () => {},
       insertOne: async (d: Doc) => {
@@ -70,8 +70,8 @@ export function createMemoryDb(file?: string): Db {
       updateOne: async (q: Query, u: { $set?: Doc; $push?: Doc }) => {
         const d = docs().find((x) => matches(x, q));
         if (!d) return;
-        Object.assign(d, clone(u.$set || {}));
-        for (const [k, v] of Object.entries(u.$push || {})) d[k] = [...((d[k] as unknown[]) || []), clone(v)];
+        Object.assign(d, clone(u.$set ?? {}));
+        for (const [k, v] of Object.entries(u.$push ?? {})) d[k] = [...((d[k] as unknown[] | undefined) ?? []), clone(v)];
         save();
       },
       replaceOne: async (q: Query, n: Doc) => {

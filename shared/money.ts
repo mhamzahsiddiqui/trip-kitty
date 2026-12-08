@@ -21,7 +21,7 @@ interface Weight {
   w: number;
 }
 
-export function fmt(paise: Paise, currency: string = 'INR'): string {
+export function fmt(paise: Paise, currency = 'INR'): string {
   const abs = Math.abs(paise);
   try {
     return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-GB', {
@@ -36,7 +36,7 @@ export function fmt(paise: Paise, currency: string = 'INR'): string {
 }
 
 /** "1,250.50" -> 125050. Empty -> null. Invalid or negative -> NaN. */
-export function parseMoney(input: unknown): Paise | null {
+export function parseMoney(input: string | number | null | undefined): Paise | null {
   const t = String(input ?? '').replace(/,/g, '').trim();
   if (!t) return null;
   const n = Number(t);
@@ -72,12 +72,12 @@ export function splitAmount(total: Paise, weights: Weight[]): Shares {
 export function computeShares(
   { amount, split }: { amount: Paise; split?: Partial<Split> },
   members: readonly Pick<Member, 'id' | 'name'>[],
-  currency: string = 'INR',
+  currency = 'INR',
 ): ShareResult {
   if (!Number.isInteger(amount) || amount <= 0) return { error: 'Enter the amount' };
-  const type = split?.type || 'equal';
-  const include = split?.include || {};
-  const vals = split?.vals || {};
+  const type = split?.type ?? 'equal';
+  const include = split?.include ?? {};
+  const vals = split?.vals ?? {};
 
   if (type === 'equal') {
     const ids = members.filter((m) => include[m.id]).map((m) => m.id);
@@ -103,7 +103,6 @@ export function computeShares(
     return { amount, shares };
   }
 
-  if (type !== 'percent' && type !== 'shares') return { amount, error: 'Unknown split type' };
   const weights: Weight[] = [];
   let total = 0;
   for (const m of members) {
@@ -142,15 +141,15 @@ export function balances(members: readonly Pick<Member, 'id'>[], entries: readon
   }
   for (const e of entries) {
     if (e.kind === 'payment') {
-      net[e.from] = (net[e.from] || 0) + e.amount;
-      net[e.to] = (net[e.to] || 0) - e.amount;
+      net[e.from] = (net[e.from] ?? 0) + e.amount;
+      net[e.to] = (net[e.to] ?? 0) - e.amount;
     } else {
       total += e.amount;
-      net[e.paidBy] = (net[e.paidBy] || 0) + e.amount;
-      paid[e.paidBy] = (paid[e.paidBy] || 0) + e.amount;
-      for (const [id, p] of Object.entries(e.shares || {})) {
-        net[id] = (net[id] || 0) - p;
-        share[id] = (share[id] || 0) + p;
+      net[e.paidBy] = (net[e.paidBy] ?? 0) + e.amount;
+      paid[e.paidBy] = (paid[e.paidBy] ?? 0) + e.amount;
+      for (const [id, p] of Object.entries(e.shares ?? {})) {
+        net[id] = (net[id] ?? 0) - p;
+        share[id] = (share[id] ?? 0) + p;
       }
     }
   }
@@ -170,24 +169,24 @@ export function settlePlan(net: Record<MemberId, Paise>): Transfer[] {
   const out: Transfer[] = [];
   let i = 0;
   let j = 0;
-  while (i < debt.length && j < cred.length) {
-    const d = debt[i]!;
-    const c = cred[j]!;
+  let d = debt[i];
+  let c = cred[j];
+  while (d && c) {
     const x = Math.min(d.w, c.w);
     if (x > 0) out.push({ from: d.id, to: c.id, amount: x });
     d.w -= x;
     c.w -= x;
-    if (d.w === 0) i++;
-    if (c.w === 0) j++;
+    if (d.w === 0) d = debt[++i];
+    if (c.w === 0) c = cred[++j];
   }
   return out;
 }
 
 /** WhatsApp wants digits with country code. Indian 10-digit numbers get 91 added. */
 export function waNumber(phone: string | null | undefined): string {
-  let d = String(phone || '').replace(/\D/g, '');
+  let d = (phone ?? '').replace(/\D/g, '');
   if (!d) return '';
-  if (d.length === 11 && d[0] === '0') d = d.slice(1);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
   if (d.length === 10) d = `91${d}`;
   return d;
 }

@@ -29,8 +29,12 @@ async function request<T = void>(method: string, path: string, body?: unknown): 
 
 const k = (key: string) => `/trips/${encodeURIComponent(key)}`;
 
-type TripResponse = { trip: Trip };
-type EntryResponse = { entry: Entry };
+interface TripResponse {
+  trip: Trip;
+}
+interface EntryResponse {
+  entry: Entry;
+}
 export interface NewTrip {
   name: string;
   currency: string;
