@@ -1,0 +1,56 @@
+import { test, expect } from 'vitest';
+import { computeShares, balances, settlePlan, parseMoney, fmt, waNumber, type LedgerEntry } from './money';
+
+const ms = [
+  { id: 'a', name: 'Aman' },
+  { id: 'b', name: 'Bilal' },
+  { id: 'c', name: 'Chitra' },
+];
+
+test('equal split hands leftover paise out fairly', () => {
+  const r = computeShares({ amount: 10000, split: { type: 'equal', include: { a: true, b: true, c: true } } }, ms);
+  expect(r.shares).toEqual({ a: 3334, b: 3333, c: 3333 });
+  expect(r.error).toBeUndefined();
+});
+
+test('exact split must add up to the total', () => {
+  const bad = computeShares({ amount: 100000, split: { type: 'exact', vals: { a: '600', b: '300' } } }, ms);
+  expect(bad.error).toBe('₹100 still to assign');
+  const ok = computeShares({ amount: 100000, split: { type: 'exact', vals: { a: '600', b: '400' } } }, ms);
+  expect(ok.shares).toEqual({ a: 60000, b: 40000 });
+});
+
+test('percent split must total 100', () => {
+  expect(computeShares({ amount: 10000, split: { type: 'percent', vals: { a: 50, b: 30, c: 10 } } }, ms).error).toMatch(/90%/);
+  expect(computeShares({ amount: 10000, split: { type: 'percent', vals: { a: 50, b: 50 } } }, ms).shares).toEqual({ a: 5000, b: 5000 });
+});
+
+test('shares split is proportional', () => {
+  const r = computeShares({ amount: 9000, split: { type: 'shares', vals: { a: 2, b: 1 } } }, ms);
+  expect(r.shares).toEqual({ a: 6000, b: 3000 });
+});
+
+test('balances and settle-up', () => {
+  const entries: LedgerEntry[] = [
+    { kind: 'expense', amount: 30000, paidBy: 'a', shares: { a: 10000, b: 10000, c: 10000 } },
+    { kind: 'expense', amount: 6000, paidBy: 'b', shares: { a: 3000, c: 3000 } },
+  ];
+  const { net, total } = balances(ms, entries);
+  expect(total).toBe(36000);
+  expect(net).toEqual({ a: 17000, b: -4000, c: -13000 });
+  expect(settlePlan(net)).toEqual([
+    { from: 'c', to: 'a', amount: 13000 },
+    { from: 'b', to: 'a', amount: 4000 },
+  ]);
+  const after = balances(ms, [...entries, { kind: 'payment', from: 'c', to: 'a', amount: 13000 }]);
+  expect(settlePlan(after.net)).toEqual([{ from: 'b', to: 'a', amount: 4000 }]);
+});
+
+test('helpers', () => {
+  expect(parseMoney('1,250.50')).toBe(125050);
+  expect(parseMoney('')).toBeNull();
+  expect(parseMoney('-5')).toBeNaN();
+  expect(fmt(12345678)).toBe('₹1,23,456.78');
+  expect(waNumber('098765 43210')).toBe('919876543210');
+  expect(waNumber('+971 50 123 4567')).toBe('971501234567');
+});

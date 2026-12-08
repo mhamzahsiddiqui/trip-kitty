@@ -3,62 +3,81 @@
 Context for Claude Code. Read this first. (No secrets in this file; real values live only in `.env` and Netlify.)
 
 ## What this is
+
 Trip Kitty is Hamzah Siddiqui's expense-splitting app (a Splitwise alternative) for splitting trip costs with friends.
+
 - Why: Splitwise's free tier limits how many expenses you can add.
 - Real users: Hamzah's friends, on actual trips.
 - Goal: it will be Hamzah's #1 pinned GitHub project while job hunting, so it must show
   senior-level engineering (Hamzah: Senior Software Engineer II, frontend, React/Next.js/TypeScript, 5+ yrs).
 
 ## Live / repo
-- Live: https://trip-kitty-app.netlify.app  (health: /api/health)
+
+- Live: https://trip-kitty-app.netlify.app (health: /api/health)
 - Repo: github.com/mhamzahsiddiqui/trip-kitty (personal account; remote uses SSH alias
   `git@github-personal:mhamzahsiddiqui/trip-kitty.git` — do not change it to github.com)
 - Local folder: ~/Documents/Projects/trip-kitty
 - Git identity for this repo is set locally to Hamzah's GitHub noreply email (not his work email).
 
 ## Stack (current)
-- Frontend: React 18 + Vite 6 + react-router-dom 6, plain JavaScript (JSX), hand-written CSS (`src/styles.css`).
-- Backend: Node.js + Express 4 (`server/app.js`), deployed as ONE Netlify Function
-  (`netlify/functions/api.js`, wrapped with serverless-http). `/api/*` is rewritten to the function.
+
+- Language: TypeScript 6 strict everywhere (+ noUncheckedIndexedAccess). Domain types in `shared/types.ts`.
+  tsconfig split: `tsconfig.app.json` (src + shared, DOM) and `tsconfig.node.json` (server, shared, netlify, configs).
+  Imports are extensionless (moduleResolution "bundler"); local API runs via tsx, Netlify bundles with esbuild.
+- Frontend: React 18 + Vite 6 + react-router-dom 6, hand-written CSS (`src/styles.css`).
+- Backend: Node.js + Express 4 (`server/app.ts`), deployed as ONE Netlify Function
+  (`netlify/functions/api.ts`, wrapped with serverless-http). `/api/*` is rewritten to the function.
+  Request bodies are treated as `unknown` and narrowed/validated at the boundary (no casts).
 - Database: MongoDB Atlas (free M0, Cluster0). Collections: `trips`, `entries`.
 - Email: Resend (invites + payment reminders). Optional: without `RESEND_API_KEY` the auto-email button is hidden.
-- Shared maths: `shared/money.js` (used by both client and server; server recomputes shares itself).
-- Tests: Node's built-in runner (`node --test`), no Jest/Vitest yet.
+- Shared maths: `shared/money.ts` (used by both client and server; server recomputes shares itself).
+- Tests: Vitest 5 (decided over Jest) with two projects: `node` (shared/, server/) and `dom` (src/, jsdom +
+  React Testing Library + jest-dom). Setup file: `src/test/setup.ts`.
+- Quality: ESLint 10 flat config (typescript-eslint strictTypeChecked + stylisticTypeChecked, react-hooks incl.
+  React Compiler rules, react-refresh), Prettier (single quotes, printWidth 160; styles.css ignored for now),
+  Husky pre-commit (lint-staged) + commit-msg (commitlint, conventional), GitHub Actions CI (`.github/workflows/ci.yml`).
 
 ## Key decisions already made (don't revisit without asking)
+
 - React frontend + Node.js backend, deployed on Netlify.
 - No accounts: each trip has a secret share key (24 random chars) in its URL `/t/:key`;
   anyone with the link can view and edit. Recent trips + "which one is you" are stored in localStorage per device.
 - Resend for emails. Default sender `onboarding@resend.dev` only delivers to the Resend account owner
   until a domain is verified.
 - Money is stored as integer paise (smallest unit). Never floats.
-- Settle-up: greedy — biggest debtor pays biggest creditor, repeat (`settlePlan` in shared/money.js).
+- Settle-up: greedy — biggest debtor pays biggest creditor, repeat (`settlePlan` in shared/money.ts).
   At most n−1 transfers; not always the true minimum (that problem is NP-hard) — document this honestly.
 - Split types: equal, exact, percent, shares. Remainder paise go to largest fractional remainders.
 
 ## Project layout
+
 ```
-index.html, vite.config.js     Vite (dev server on port 8673, strictPort; proxies /api → :8787)
-src/main.jsx                   Router: "/" Home, "/t/:tripKey" Trip
-src/api.js                     fetch client for /api
-src/pages/Home.jsx             Recent trips (localStorage), new trip, delete trip (bin icon on cards)
-src/pages/Trip.jsx             ~440-line component: data fetch, 20s polling, tabs (Expenses/Balances/People),
-                               all sheets. NEEDS SPLITTING (useTrip hook + components) before optimistic/offline work.
-src/components/*               Sheet, ExpenseSheet, PaymentSheet, MemberSheet, NewTripSheet, TripSettingsSheet,
-                               MessageSheet + SendOptions (invite/remind via auto-email, WhatsApp wa.me, sms:, mailto:),
-                               DeleteTripSheet, ConfirmButton, Toast, Layout
-src/lib/local.js, util.js      localStorage helpers; date/format helpers
-shared/money.js (+ .test.js)   fmt, parseMoney, splitAmount, computeShares, balances, settlePlan, waNumber
-server/app.js                  All routes, validation, email rate limits, describeDbError()
-server/db.js                   Mongo client cached across invocations; falls back to file DB locally
-server/devdb.js                In-memory/JSON-file Mongo stand-in (local dev without MONGODB_URI, and tests)
-server/email.js                Resend send + HTML template; appUrl() from APP_URL or Netlify's URL
-server/local.js                Runs API on :8787
-server/api.test.js             API smoke test (uses devdb, no Mongo needed)
+index.html, vite.config.ts     Vite (dev server 8673, strictPort; proxies /api → :8787) + Vitest projects
+src/main.tsx                   Router: "/" Home, "/t/:tripKey" Trip
+src/api.ts                     Typed fetch client for /api; ApiError (has .status); errorMessage()
+src/pages/Home.tsx             Recent trips (localStorage), new trip, delete trip (bin icon on cards)
+src/pages/Trip.tsx             Orchestration only: tabs, sheet state (discriminated union), write actions
+src/hooks/useTrip.ts           Fetch + 20s polling while visible; derived totals/plan. (TanStack Query replaces this in Phase 3)
+src/hooks/useMe.ts             "Which one is you" per trip, persisted per device
+src/components/trip/*          MeBar, TripSummary, ExpensesTab, BalancesTab, PeopleTab
+src/components/*               Sheet, ExpenseSheet (+ .test.tsx), PaymentSheet, MemberSheet, NewTripSheet,
+                               TripSettingsSheet, MessageSheet + SendOptions (auto-email, wa.me, sms:, mailto:),
+                               DeleteTripSheet, ConfirmButton, Toast (+ toast-context.ts for useToast), Layout
+src/lib/messages.ts, trip.ts   Pure helpers: invite/reminder/summary text; groupByDate, involvedMemberIds (tested)
+src/lib/local.ts, util.ts      localStorage helpers; date/format helpers
+shared/types.ts                Trip, Member, Entry (Expense | Payment), Split, Transfer, inputs
+shared/money.ts (+ .test.ts)   fmt, parseMoney, splitAmount, computeShares, balances, settlePlan, waNumber
+server/app.ts                  All routes, validation, email rate limits, describeDbError() (exported, tested)
+server/db.ts                   Mongo client cached across invocations; TripDoc/EntryDoc; falls back to file DB locally
+server/devdb.ts                In-memory/JSON-file Mongo stand-in (local dev without MONGODB_URI, and tests)
+server/email.ts                Resend send + HTML template; appUrl() from APP_URL or Netlify's URL
+server/local.ts                Runs API on :8787
+server/api.test.ts             API smoke test (uses devdb, no Mongo needed)
 netlify.toml                   build, NODE_VERSION=22, SECRETS_SCAN_OMIT_KEYS, redirects
 ```
 
 ## API (all under /api; :key = trip share key)
+
 GET /health (pings DB; 503 with reason if DB fails) · POST /trips · GET/PATCH/DELETE /trips/:key ·
 POST/PATCH/DELETE /trips/:key/members[/:id] (can't delete someone with expenses; min 2 people) ·
 POST/PUT/DELETE /trips/:key/entries[/:id] (kind "expense" | "payment"; amounts in paise) ·
@@ -67,30 +86,38 @@ remind 1 h per person; 25 emails/trip/day).
 Note: entry IDs are generated by the SERVER today. Offline sync will need client-generated IDs + idempotent upsert.
 
 ## Commands
+
 ```
 npm install
 npm run dev     # web http://localhost:8673, API :8787. Without MONGODB_URI → data in .data/dev-db.json
-npm test        # node --test shared/*.test.js server/*.test.js (7 tests, all pass)
-npm run build   # vite build → dist/
+npm test             # vitest run (24 tests: maths, API, ExpenseSheet, message helpers)
+npm run test:watch   # vitest
+npm run coverage     # vitest run --coverage
+npm run lint         # eslint .
+npm run typecheck    # tsc -b
+npm run format       # prettier --write .   (format:check for CI)
+npm run build        # tsc -b && vite build → dist/  (Netlify runs this, so type errors fail deploys)
 ```
 
 ## Environment
+
 `.env` (gitignored) / Netlify env vars: `MONGODB_URI` (required in prod), `MONGODB_DB` (optional, default
 `tripkitty`), `RESEND_API_KEY` (optional, currently empty), `EMAIL_FROM`, `APP_URL`.
 `.env` and `.data/` are gitignored — never commit them.
 
 ## Current status (as of 2026-12-08)
-- Commits on main: `chore: initial commit` → `build: exclude non-secret env vars from Netlify secrets scan`
-  → `fix(api): report database connection errors clearly in responses and health check`.
+
 - Netlify deploy works (frontend + function respond).
-- OPEN ISSUE: creating a trip on production failed with "Something went wrong on the server".
-  Most likely MongoDB Atlas connection: cluster paused / Network Access entries showed "Inactive",
-  or the password in Netlify's MONGODB_URI is wrong. After the latest fix deploys, /api/health reports
-  the exact database problem. Resolve this first.
+- RESOLVED 2026-12-08: prod DB connection. /api/health returned 503 with the generic "Can't connect" message
+  (Atlas Network Access / Netlify MONGODB_URI). Fixed in Atlas + Netlify settings; /api/health is 200 and a trip
+  was created on production. Branch `fix/db-error-diagnostics` makes /health name the IP-rejection case and logs
+  the raw error to function logs, so a repeat is easy to diagnose.
+- Branch `chore/tooling` (Phase 1) is based on `fix/db-error-diagnostics`: merge the fix PR first.
 - The Atlas DB password was pasted into a chat earlier → Hamzah should rotate it and update `.env` + Netlify.
 - Resend not configured yet (no key, no verified domain).
 
 ## Gotchas learned
+
 - Netlify secrets scanning fails the build if any env var's VALUE appears in repo files/build output
   (e.g. MONGODB_DB=tripkitty appears in code). Non-secret keys are listed in SECRETS_SCAN_OMIT_KEYS in netlify.toml.
 - Atlas "Network Access" must include 0.0.0.0/0 (Netlify has no fixed IPs), status must be Active.
@@ -98,13 +125,14 @@ npm run build   # vite build → dist/
 - Netlify env var changes need a new deploy (Deploys → Trigger deploy).
 
 ## Roadmap (agreed order) — portfolio goals
-0. ✅ git + GitHub + first deploy. ⏳ Fix production DB connection, then test a real trip on a phone; tag v0.1.0.
-1. Branch `chore/tooling`:
+
+0. ✅ git + GitHub + first deploy. ✅ Production DB connection fixed. ⏳ Test a real trip on a phone; tag v0.1.0.
+1. ✅ Branch `chore/tooling` (done 2026-12-08, awaiting PR):
    - TypeScript strict (frontend, server, shared) with shared types (Trip, Member, Entry, Split).
    - ESLint + Prettier; Husky + commitlint (conventional commits).
-   - Test runner: Vitest recommended (Jest-compatible API, native to Vite) — Hamzah hasn't decided Vitest vs Jest; ASK.
+   - Test runner: Vitest (decided 2026-12-08).
    - React Testing Library tests (start with ExpenseSheet).
-   - Split Trip.jsx into `useTrip` hook + tab components.
+   - Split Trip into `useTrip` hook + tab components.
    - GitHub Actions CI on every PR: lint, type-check, tests, build. CI badge in README.
 2. Settle-up hardening: property-based tests (fast-check) — payments clear all balances, ≤ n−1 transfers,
    no self-payments, integer paise. Document greedy vs optimal with a counterexample.
@@ -121,6 +149,7 @@ npm run build   # vite build → dist/
    user confirms items before saving.
 
 ## Working conventions
+
 - Conventional commits, one logical change per commit; feature branch per phase; Hamzah pushes and opens PRs.
 - No secrets in code or commits; keep `.env.example` current.
 - Keep folder structure clear; mobile-first (most people open it on a phone from a shared link).

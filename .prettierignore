@@ -1,0 +1,7 @@
+dist
+coverage
+.netlify
+.data
+package-lock.json
+# Hand-written in a compact one-rule-per-line style; revisit with the Phase 6 CSS work.
+src/styles.css

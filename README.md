@@ -1,12 +1,16 @@
 # Trip Kitty
 
+[![CI](https://github.com/mhamzahsiddiqui/trip-kitty/actions/workflows/ci.yml/badge.svg)](https://github.com/mhamzahsiddiqui/trip-kitty/actions/workflows/ci.yml)
+
 Split trip expenses with friends. There's no limit on how many expenses you can add, and friends don't need an account: each trip has its own secret link.
 
+- **Language:** TypeScript (strict) everywhere, with domain types shared between the app and the API (`shared/types.ts`)
 - **Frontend:** React 18 + Vite (`src/`)
-- **Backend:** Node.js + Express (`server/`), deployed as a Netlify Function (`netlify/functions/api.js`)
+- **Backend:** Node.js + Express (`server/`), deployed as a Netlify Function (`netlify/functions/api.ts`)
 - **Database:** MongoDB Atlas, free M0 cluster
 - **Email:** Resend, free tier, for invites and payment reminders
-- **Shared maths:** `shared/money.js` holds the split, balance and settle-up logic. The browser and the server both use it, and the server always recalculates shares itself.
+- **Quality:** Vitest + React Testing Library, ESLint (typescript-eslint strict, type-checked) + Prettier, Husky + commitlint (Conventional Commits), GitHub Actions CI on every PR
+- **Shared maths:** `shared/money.ts` holds the split, balance and settle-up logic. The browser and the server both use it, and the server always recalculates shares itself.
 
 ## Features
 
@@ -24,14 +28,20 @@ Split trip expenses with friends. There's no limit on how many expenses you can 
 
 ```
 trip-kitty/
-├─ index.html, vite.config.js      Vite + React setup
-├─ src/                            React app (pages/, components/, lib/)
-├─ shared/money.js                 Split + settle-up maths (with tests)
-├─ server/app.js                   Express API (all routes)
-├─ server/db.js                    MongoDB connection (reused across invocations)
-├─ server/email.js                 Resend emails
-├─ server/local.js                 Runs the API locally on :8787
-├─ netlify/functions/api.js        Express wrapped for Netlify Functions
+├─ index.html, vite.config.ts      Vite + React setup (also configures Vitest)
+├─ src/
+│  ├─ pages/                       Home and Trip routes
+│  ├─ hooks/                       useTrip (fetch + polling), useMe
+│  ├─ components/                  Sheets (forms), trip/ tab sections, shared UI
+│  └─ lib/                         Message text, grouping, localStorage, formatting
+├─ shared/types.ts                 Domain types used by the app and the API
+├─ shared/money.ts                 Split + settle-up maths (with tests)
+├─ server/app.ts                   Express API (all routes)
+├─ server/db.ts                    MongoDB connection (reused across invocations)
+├─ server/email.ts                 Resend emails
+├─ server/local.ts                 Runs the API locally on :8787
+├─ netlify/functions/api.ts        Express wrapped for Netlify Functions
+├─ .github/workflows/ci.yml        Lint, format, type-check, test, build on every PR
 └─ netlify.toml                    Build settings + /api and SPA redirects
 ```
 
@@ -56,7 +66,12 @@ If you skip Resend, the app still works. The automatic email button is hidden, a
 ```bash
 npm install
 npm run dev               # open http://localhost:8673  (API runs on :8787 behind it)
-npm test                  # maths + API tests (no database needed)
+npm test                  # maths, API and component tests (no database needed)
+npm run test:watch        # tests in watch mode
+npm run coverage          # tests with a coverage report
+npm run lint              # ESLint
+npm run typecheck         # tsc -b (app + node projects)
+npm run format            # Prettier
 ```
 
 No setup is needed to try it locally. Without `MONGODB_URI`, trips are saved to `.data/dev-db.json`.
@@ -80,16 +95,16 @@ You can also deploy from the terminal: `npm i -g netlify-cli`, then `netlify log
 
 All routes are under `/api`. `:key` is the trip's secret link key.
 
-| Method | Path | What it does |
-| --- | --- | --- |
-| GET | `/health` | Status, and whether email is configured |
-| POST | `/trips` | Create a trip `{ name, currency, members:[{name, phone, email}] }` |
-| GET | `/trips/:key` | Get a trip with all its expenses and payments |
-| PATCH | `/trips/:key` | Rename the trip or change its currency |
-| DELETE | `/trips/:key` | Delete the trip and all its entries |
-| POST / PATCH / DELETE | `/trips/:key/members[/:id]` | Add, edit or remove a person (only if they have no expenses) |
-| POST / PUT / DELETE | `/trips/:key/entries[/:id]` | Expenses (`kind: "expense"`) and payments (`kind: "payment"`). Amounts are integers in paise. |
-| POST | `/trips/:key/email` | `{ type: "invite" \| "remind", memberId, fromMemberId }` sends an email through Resend |
+| Method                | Path                        | What it does                                                                                  |
+| --------------------- | --------------------------- | --------------------------------------------------------------------------------------------- |
+| GET                   | `/health`                   | Status, and whether email is configured                                                       |
+| POST                  | `/trips`                    | Create a trip `{ name, currency, members:[{name, phone, email}] }`                            |
+| GET                   | `/trips/:key`               | Get a trip with all its expenses and payments                                                 |
+| PATCH                 | `/trips/:key`               | Rename the trip or change its currency                                                        |
+| DELETE                | `/trips/:key`               | Delete the trip and all its entries                                                           |
+| POST / PATCH / DELETE | `/trips/:key/members[/:id]` | Add, edit or remove a person (only if they have no expenses)                                  |
+| POST / PUT / DELETE   | `/trips/:key/entries[/:id]` | Expenses (`kind: "expense"`) and payments (`kind: "payment"`). Amounts are integers in paise. |
+| POST                  | `/trips/:key/email`         | `{ type: "invite" \| "remind", memberId, fromMemberId }` sends an email through Resend        |
 
 ## Security note
 
