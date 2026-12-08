@@ -1,17 +1,30 @@
 import { Resend } from 'resend';
 
-export function emailEnabled() {
+export function emailEnabled(): boolean {
   return Boolean(process.env.RESEND_API_KEY);
 }
 
-export function appUrl() {
+export function appUrl(): string {
   return (process.env.APP_URL || process.env.URL || 'http://localhost:8673').replace(/\/$/, '');
 }
 
-const esc = (s) =>
-  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
 
-function layout({ heading, bodyText, buttonText, link }) {
+export interface MailContent {
+  subject: string;
+  heading: string;
+  bodyText: string;
+  buttonText: string;
+}
+
+export interface Mail extends MailContent {
+  to: string;
+  link: string;
+  replyTo?: string | undefined;
+}
+
+function layout({ heading, bodyText, buttonText, link }: Omit<Mail, 'to' | 'subject' | 'replyTo'>) {
   const paragraphs = esc(bodyText)
     .split(/\n{2,}/)
     .map((p) => `<p style="margin:0 0 14px;line-height:1.5">${p.replace(/\n/g, '<br>')}</p>`)
@@ -30,7 +43,7 @@ function layout({ heading, bodyText, buttonText, link }) {
   </td></tr></table></body></html>`;
 }
 
-export async function sendEmail({ to, subject, heading, bodyText, buttonText, link, replyTo }) {
+export async function sendEmail({ to, subject, heading, bodyText, buttonText, link, replyTo }: Mail) {
   const resend = new Resend(process.env.RESEND_API_KEY);
   const { data, error } = await resend.emails.send({
     from: process.env.EMAIL_FROM || 'Trip Kitty <onboarding@resend.dev>',

@@ -1,7 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+
+interface Props {
+  children: ReactNode;
+  onConfirm: () => void;
+  className?: string;
+  disabled?: boolean;
+}
 
 /** Two-tap delete: first tap arms it, second tap confirms. */
-export default function ConfirmButton({ children, onConfirm, className = 'btn danger-ghost', disabled }) {
+export default function ConfirmButton({ children, onConfirm, className = 'btn danger-ghost', disabled }: Props) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) return undefined;

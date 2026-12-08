@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { computeShares, balances, settlePlan, parseMoney, fmt, waNumber } from './money.js';
+import { computeShares, balances, settlePlan, parseMoney, fmt, waNumber, type LedgerEntry } from './money';
 
 const ms = [
   { id: 'a', name: 'Aman' },
@@ -31,7 +31,7 @@ test('shares split is proportional', () => {
 });
 
 test('balances and settle-up', () => {
-  const entries = [
+  const entries: LedgerEntry[] = [
     { kind: 'expense', amount: 30000, paidBy: 'a', shares: { a: 10000, b: 10000, c: 10000 } },
     { kind: 'expense', amount: 6000, paidBy: 'b', shares: { a: 3000, c: 3000 } },
   ];

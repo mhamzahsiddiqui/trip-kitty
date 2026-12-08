@@ -1,14 +1,14 @@
-import React from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { ToastProvider } from './components/Toast.jsx';
-import Layout from './components/Layout.jsx';
-import Home from './pages/Home.jsx';
-import Trip from './pages/Trip.jsx';
+import { ToastProvider } from './components/Toast';
+import Layout from './components/Layout';
+import Home from './pages/Home';
+import Trip from './pages/Trip';
 import './styles.css';
 
-createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
     <BrowserRouter>
       <ToastProvider>
         <Routes>
@@ -20,5 +20,5 @@ createRoot(document.getElementById('root')).render(
         </Routes>
       </ToastProvider>
     </BrowserRouter>
-  </React.StrictMode>,
+  </StrictMode>,
 );

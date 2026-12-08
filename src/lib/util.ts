@@ -2,8 +2,8 @@ export const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-export const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || n;
-export function dayLabel(d) {
+export const firstName = (n: string): string => n.trim().split(/\s+/)[0] || n;
+export function dayLabel(d: string): string {
   const dt = new Date(`${d}T00:00:00`);
   if (Number.isNaN(dt.getTime())) return d;
   const y = new Date();
@@ -18,7 +18,7 @@ export function dayLabel(d) {
     year: dt.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
   });
 }
-export function timeAgo(ts) {
+export function timeAgo(ts: number | null | undefined): string {
   if (!ts) return '';
   const m = Math.round((Date.now() - ts) / 60000);
   if (m < 1) return 'just now';
@@ -27,7 +27,7 @@ export function timeAgo(ts) {
   if (h < 24) return `${h}h ago`;
   return `${Math.round(h / 24)}d ago`;
 }
-export async function copyText(text) {
+export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;

@@ -1,10 +1,27 @@
 // Money maths shared by the React app and the Node.js API.
 // All amounts are integers in the smallest unit (paise for INR) to avoid rounding errors.
+import type { Member, MemberId, Paise, Shares, Split, Transfer } from './types';
 
-export const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'THB', 'SGD', 'MYR', 'IDR', 'LKR', 'NPR', 'VND', 'JPY', 'AUD'];
-export const SPLIT_TYPES = ['equal', 'exact', 'percent', 'shares'];
+export const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'THB', 'SGD', 'MYR', 'IDR', 'LKR', 'NPR', 'VND', 'JPY', 'AUD'] as const;
+export const SPLIT_TYPES = ['equal', 'exact', 'percent', 'shares'] as const;
 
-export function fmt(paise, currency = 'INR') {
+export interface ShareResult {
+  amount?: Paise;
+  shares?: Shares;
+  error?: string;
+}
+
+/** The parts of an entry that move money. Full `Entry` objects satisfy this. */
+export type LedgerEntry =
+  | { kind: 'payment'; from: MemberId; to: MemberId; amount: Paise }
+  | { kind: 'expense'; paidBy: MemberId; amount: Paise; shares?: Shares };
+
+interface Weight {
+  id: MemberId;
+  w: number;
+}
+
+export function fmt(paise: Paise, currency: string = 'INR'): string {
   const abs = Math.abs(paise);
   try {
     return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-GB', {
@@ -19,7 +36,7 @@ export function fmt(paise, currency = 'INR') {
 }
 
 /** "1,250.50" -> 125050. Empty -> null. Invalid or negative -> NaN. */
-export function parseMoney(input) {
+export function parseMoney(input: unknown): Paise | null {
   const t = String(input ?? '').replace(/,/g, '').trim();
   if (!t) return null;
   const n = Number(t);
@@ -28,7 +45,7 @@ export function parseMoney(input) {
 }
 
 /** Split `total` across weights, handing leftover paise to the largest remainders. */
-export function splitAmount(total, weights) {
+export function splitAmount(total: Paise, weights: Weight[]): Shares {
   const sum = weights.reduce((a, b) => a + b.w, 0);
   let assigned = 0;
   const parts = weights.map((x) => {
@@ -39,7 +56,7 @@ export function splitAmount(total, weights) {
   });
   let left = total - assigned;
   parts.sort((a, b) => b.rem - a.rem);
-  const out = {};
+  const out: Shares = {};
   for (const p of parts) {
     out[p.id] = p.fl + (left > 0 ? 1 : 0);
     if (left > 0) left--;
@@ -52,7 +69,11 @@ export function splitAmount(total, weights) {
  * split = { type, include: {memberId: bool}, vals: {memberId: string|number} }
  * Returns { amount, shares } or { error } (plus partial data for live previews).
  */
-export function computeShares({ amount, split }, members, currency = 'INR') {
+export function computeShares(
+  { amount, split }: { amount: Paise; split?: Partial<Split> },
+  members: readonly Pick<Member, 'id' | 'name'>[],
+  currency: string = 'INR',
+): ShareResult {
   if (!Number.isInteger(amount) || amount <= 0) return { error: 'Enter the amount' };
   const type = split?.type || 'equal';
   const include = split?.include || {};
@@ -65,7 +86,7 @@ export function computeShares({ amount, split }, members, currency = 'INR') {
   }
 
   if (type === 'exact') {
-    const shares = {};
+    const shares: Shares = {};
     let sum = 0;
     for (const m of members) {
       const p = parseMoney(vals[m.id]);
@@ -83,7 +104,7 @@ export function computeShares({ amount, split }, members, currency = 'INR') {
   }
 
   if (type !== 'percent' && type !== 'shares') return { amount, error: 'Unknown split type' };
-  const weights = [];
+  const weights: Weight[] = [];
   let total = 0;
   for (const m of members) {
     const t = String(vals[m.id] ?? '').trim();
@@ -109,10 +130,10 @@ export function computeShares({ amount, split }, members, currency = 'INR') {
 }
 
 /** Net position per member: positive = gets money back, negative = owes. */
-export function balances(members, entries) {
-  const net = {};
-  const share = {};
-  const paid = {};
+export function balances(members: readonly Pick<Member, 'id'>[], entries: readonly LedgerEntry[]) {
+  const net: Record<MemberId, Paise> = {};
+  const share: Record<MemberId, Paise> = {};
+  const paid: Record<MemberId, Paise> = {};
   let total = 0;
   for (const m of members) {
     net[m.id] = 0;
@@ -137,31 +158,33 @@ export function balances(members, entries) {
 }
 
 /** Fewest-payments settle-up: biggest debtor pays biggest creditor, repeat. */
-export function settlePlan(net) {
-  const cred = [];
-  const debt = [];
+export function settlePlan(net: Record<MemberId, Paise>): Transfer[] {
+  const cred: Weight[] = [];
+  const debt: Weight[] = [];
   for (const [id, v] of Object.entries(net)) {
-    if (v > 0) cred.push({ id, v });
-    else if (v < 0) debt.push({ id, v: -v });
+    if (v > 0) cred.push({ id, w: v });
+    else if (v < 0) debt.push({ id, w: -v });
   }
-  cred.sort((a, b) => b.v - a.v);
-  debt.sort((a, b) => b.v - a.v);
-  const out = [];
+  cred.sort((a, b) => b.w - a.w);
+  debt.sort((a, b) => b.w - a.w);
+  const out: Transfer[] = [];
   let i = 0;
   let j = 0;
   while (i < debt.length && j < cred.length) {
-    const x = Math.min(debt[i].v, cred[j].v);
-    if (x > 0) out.push({ from: debt[i].id, to: cred[j].id, amount: x });
-    debt[i].v -= x;
-    cred[j].v -= x;
-    if (debt[i].v === 0) i++;
-    if (cred[j].v === 0) j++;
+    const d = debt[i]!;
+    const c = cred[j]!;
+    const x = Math.min(d.w, c.w);
+    if (x > 0) out.push({ from: d.id, to: c.id, amount: x });
+    d.w -= x;
+    c.w -= x;
+    if (d.w === 0) i++;
+    if (c.w === 0) j++;
   }
   return out;
 }
 
 /** WhatsApp wants digits with country code. Indian 10-digit numbers get 91 added. */
-export function waNumber(phone) {
+export function waNumber(phone: string | null | undefined): string {
   let d = String(phone || '').replace(/\D/g, '');
   if (!d) return '';
   if (d.length === 11 && d[0] === '0') d = d.slice(1);

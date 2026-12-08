@@ -1,7 +1,17 @@
 import { useState } from 'react';
-import { waNumber } from '../../shared/money.js';
-import { copyText, timeAgo } from '../lib/util.js';
-import { useToast } from './Toast.jsx';
+import { waNumber } from '../../shared/money';
+import { copyText, timeAgo } from '../lib/util';
+import { useToast } from './Toast';
+import type { Member } from '../../shared/types';
+
+interface Props {
+  person: Member | null | undefined;
+  message: string;
+  subject: string;
+  emailEnabled: boolean;
+  onAutoEmail?: (() => Promise<void>) | undefined;
+  sentAt?: number | null | undefined;
+}
 
 /**
  * Ways to get a message to someone:
@@ -9,7 +19,7 @@ import { useToast } from './Toast.jsx';
  * - WhatsApp / SMS / email app with the message pre-filled (free, you tap send)
  * - Copy
  */
-export default function SendOptions({ person, message, subject, emailEnabled, onAutoEmail, sentAt }) {
+export default function SendOptions({ person, message, subject, emailEnabled, onAutoEmail, sentAt }: Props) {
   const toast = useToast();
   const [sending, setSending] = useState(false);
   const enc = encodeURIComponent(message);
@@ -18,7 +28,7 @@ export default function SendOptions({ person, message, subject, emailEnabled, on
   async function auto() {
     setSending(true);
     try {
-      await onAutoEmail();
+      await onAutoEmail?.();
     } finally {
       setSending(false);
     }
@@ -26,7 +36,7 @@ export default function SendOptions({ person, message, subject, emailEnabled, on
 
   return (
     <div className="form" style={{ marginTop: 0 }}>
-      {person && emailEnabled && person.email && (
+      {person && emailEnabled && person.email && onAutoEmail && (
         <div className="field">
           <button type="button" className="btn primary" disabled={sending} onClick={auto}>
             {sending ? 'Sending…' : `Email ${person.email} now`}

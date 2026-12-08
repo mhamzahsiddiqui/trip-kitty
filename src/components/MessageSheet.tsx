@@ -1,11 +1,28 @@
 import { useState } from 'react';
-import Sheet from './Sheet.jsx';
-import SendOptions from './SendOptions.jsx';
-import { copyText } from '../lib/util.js';
-import { useToast } from './Toast.jsx';
+import Sheet from './Sheet';
+import SendOptions from './SendOptions';
+import { copyText } from '../lib/util';
+import { useToast } from './Toast';
+
+import type { Member, Trip } from '../../shared/types';
+
+export interface MessageSheetProps {
+  title: string;
+  /** Who the message is for; null for group messages. */
+  person: Member | null | undefined;
+  initialMessage: string;
+  subject: string;
+  link?: string | undefined;
+  trip: Trip;
+  onAutoEmail?: (() => Promise<void>) | undefined;
+  sentAt?: number | null | undefined;
+  onEditPerson: () => void;
+  onClose: () => void;
+  groupHint?: string | undefined;
+}
 
 /** Shared sheet for invites, reminders and the group settle-up summary. */
-export default function MessageSheet({ title, person, initialMessage, subject, link, trip, onAutoEmail, sentAt, onEditPerson, onClose, groupHint }) {
+export default function MessageSheet({ title, person, initialMessage, subject, link, trip, onAutoEmail, sentAt, onEditPerson, onClose, groupHint }: MessageSheetProps) {
   const toast = useToast();
   const [message, setMessage] = useState(initialMessage);
   return (

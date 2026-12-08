@@ -1,32 +1,43 @@
-import { useMemo, useState } from 'react';
-import Sheet from './Sheet.jsx';
-import ConfirmButton from './ConfirmButton.jsx';
-import { computeShares, fmt, parseMoney } from '../../shared/money.js';
-import { today } from '../lib/util.js';
+import { useMemo, useState, type FormEvent } from 'react';
+import Sheet from './Sheet';
+import ConfirmButton from './ConfirmButton';
+import { computeShares, fmt, parseMoney, type ShareResult } from '../../shared/money';
+import type { Expense, ExpenseInput, MemberId, Split, SplitType, Trip } from '../../shared/types';
+import { today } from '../lib/util';
 
-const SPLITS = [
+const SPLITS: [SplitType, string][] = [
   ['equal', 'Equally'],
   ['exact', 'Exact'],
   ['percent', '%'],
   ['shares', 'Shares'],
 ];
 
-export default function ExpenseSheet({ trip, entry, defaultPayer, onSave, onDelete, onClose }) {
+interface Props {
+  trip: Trip;
+  entry?: Expense | undefined;
+  defaultPayer?: MemberId | null;
+  /** Resolves to an error message, or null when saved. */
+  onSave: (expense: ExpenseInput) => Promise<string | null>;
+  onDelete: () => void;
+  onClose: () => void;
+}
+
+export default function ExpenseSheet({ trip, entry, defaultPayer, onSave, onDelete, onClose }: Props) {
   const ms = trip.members;
   const [desc, setDesc] = useState(entry?.desc || '');
   const [amountStr, setAmountStr] = useState(entry ? String(entry.amount / 100) : '');
   const [date, setDate] = useState(entry?.date || today());
-  const [paidBy, setPaidBy] = useState(entry?.paidBy || defaultPayer || ms[0]?.id);
-  const [type, setType] = useState(entry?.split?.type || 'equal');
-  const [include, setInclude] = useState(
+  const [paidBy, setPaidBy] = useState<MemberId>(entry?.paidBy || defaultPayer || ms[0]?.id || '');
+  const [type, setType] = useState<SplitType>(entry?.split?.type || 'equal');
+  const [include, setInclude] = useState<Split['include']>(
     entry?.split?.include || Object.fromEntries((entry ? Object.keys(entry.shares || {}) : ms.map((m) => m.id)).map((id) => [id, true])),
   );
-  const [vals, setVals] = useState(entry?.split?.vals || {});
+  const [vals, setVals] = useState<Split['vals']>(entry?.split?.vals || {});
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState('');
 
   const amount = parseMoney(amountStr);
-  const result = useMemo(() => {
+  const result = useMemo<ShareResult>(() => {
     if (amount === null || amount === 0) return { error: 'Enter the amount' };
     if (Number.isNaN(amount)) return { error: 'Amount should be a number, like 1250 or 1250.50' };
     return computeShares({ amount, split: { type, include, vals } }, ms, trip.currency);
@@ -34,11 +45,12 @@ export default function ExpenseSheet({ trip, entry, defaultPayer, onSave, onDele
 
   const error = result.error || (!desc.trim() ? 'Add a description' : '');
   const count = Object.keys(result.shares || {}).length;
+  const shareOf = (id: MemberId) => result.shares?.[id] ?? 0;
   const unit = type === 'exact' ? (trip.currency === 'INR' ? '₹' : '') : type === 'percent' ? '%' : '×';
 
-  async function submit(e) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    if (error) return;
+    if (error || amount === null) return;
     setSaving(true);
     const err = await onSave({ kind: 'expense', desc, amount, paidBy, date, split: { type, include, vals } });
     if (err) {
@@ -90,7 +102,7 @@ export default function ExpenseSheet({ trip, entry, defaultPayer, onSave, onDele
               <label className="srow" key={m.id}>
                 <input type="checkbox" checked={!!include[m.id]} onChange={(e) => setInclude((x) => ({ ...x, [m.id]: e.target.checked }))} />
                 <span className="sname">{m.name}</span>
-                <span className="sval num">{result.shares?.[m.id] ? fmt(result.shares[m.id], trip.currency) : '–'}</span>
+                <span className="sval num">{shareOf(m.id) ? fmt(shareOf(m.id), trip.currency) : '–'}</span>
               </label>
             ) : (
               <div className="srow vals" key={m.id}>
@@ -101,13 +113,13 @@ export default function ExpenseSheet({ trip, entry, defaultPayer, onSave, onDele
                   <input id={`v-${m.id}`} inputMode="decimal" value={vals[m.id] ?? ''} onChange={(e) => setVals((x) => ({ ...x, [m.id]: e.target.value }))} placeholder="0" />
                   <em>{unit}</em>
                 </span>
-                <span className="sval num">{type !== 'exact' && result.shares?.[m.id] ? fmt(result.shares[m.id], trip.currency) : ''}</span>
+                <span className="sval num">{type !== 'exact' && shareOf(m.id) ? fmt(shareOf(m.id), trip.currency) : ''}</span>
               </div>
             ),
           )}
         </div>
         <p className={`status ${error || serverError ? 'bad' : 'good'}`}>
-          {serverError || error || `${fmt(result.amount, trip.currency)} split between ${count} ${count === 1 ? 'person' : 'people'}`}
+          {serverError || error || `${fmt(result.amount ?? 0, trip.currency)} split between ${count} ${count === 1 ? 'person' : 'people'}`}
         </p>
         <div className="sheet-actions">
           {entry && <ConfirmButton onConfirm={onDelete}>Delete</ConfirmButton>}

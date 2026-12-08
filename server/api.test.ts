@@ -1,24 +1,28 @@
 // API smoke test against the in-memory database (no MongoDB needed). Run: npm test
 import { test, expect, beforeAll, afterAll } from 'vitest';
-import { createApp, describeDbError } from './app.js';
-import { setDbForTests } from './db.js';
-import { createMemoryDb } from './devdb.js';
+import { createApp, describeDbError } from './app';
+import { setDbForTests } from './db';
+import { createMemoryDb } from './devdb';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { Member } from '../shared/types';
 
-let server;
-let base;
+let server: Server | undefined;
+let base: string;
 
 beforeAll(async () => {
   setDbForTests(createMemoryDb());
   delete process.env.RESEND_API_KEY;
   server = createApp().listen(0);
-  base = `http://localhost:${server.address().port}/api`;
+  base = `http://localhost:${(server.address() as AddressInfo).port}/api`;
 });
 afterAll(() => server?.close());
 
-const call = async (method, path, body) => {
+const call = async (method: string, path: string, body?: unknown) => {
   const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- responses are asserted on below
+  return { status: res.status, body: text ? (JSON.parse(text) as any) : null };
 };
 
 test('full trip flow', async () => {
@@ -30,7 +34,7 @@ test('full trip flow', async () => {
   expect(created.status).toBe(201);
   const { key, members } = created.body.trip;
   expect(key.length).toBeGreaterThanOrEqual(20);
-  const [h, r, s] = members.map((m) => m.id);
+  const [h, r, s] = (members as Member[]).map((m) => m.id) as [string, string, string];
 
   const bad = await call('POST', `/trips/${key}/entries`, { desc: 'Hotel', amount: 900000, paidBy: h, split: { type: 'percent', vals: { [h]: 50 } } });
   expect(bad.status).toBe(400);
@@ -64,7 +68,7 @@ test('full trip flow', async () => {
 });
 
 test('describeDbError explains common Atlas failures', () => {
-  const err = (name, message) => Object.assign(new Error(message), { name });
+  const err = (name: string, message: string) => Object.assign(new Error(message), { name });
   const tlsReject = err(
     'MongoServerSelectionError',
     'C0B7:error:0A000438:SSL routines:ssl3_read_bytes:tlsv1 alert internal error:ssl/record/rec_layer_s3.c:907:SSL alert number 80',

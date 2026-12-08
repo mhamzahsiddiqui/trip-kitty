@@ -1,18 +1,33 @@
-import { MongoClient } from 'mongodb';
+import { MongoClient, type Db } from 'mongodb';
 import path from 'node:path';
-import { createMemoryDb } from './devdb.js';
+import { createMemoryDb } from './devdb';
+import type { Currency, Entry, Member } from '../shared/types';
+
+export interface TripDoc {
+  _id: string;
+  key: string;
+  name: string;
+  currency: Currency;
+  members: Member[];
+  createdAt: number;
+  updatedAt: number;
+  emailLog?: { day: string; count: number };
+}
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+export type EntryDoc = DistributiveOmit<Entry, 'id'> & { _id: string; tripId: string };
 
 // Reuse one connection across warm serverless invocations.
-let clientPromise = null;
-let indexesReady = null;
-let testDb = null;
+let clientPromise: Promise<MongoClient> | null = null;
+let indexesReady: Promise<unknown> | null = null;
+let testDb: Db | null = null;
 
 /** Tests can swap in a fake database. */
-export function setDbForTests(db) {
+export function setDbForTests(db: Db | null) {
   testDb = db;
 }
 
-export async function getDb() {
+export async function getDb(): Promise<Db> {
   if (testDb) return testDb;
   if (!clientPromise) {
     const uri = process.env.MONGODB_URI;
@@ -35,9 +50,9 @@ export async function getDb() {
   const db = client.db(process.env.MONGODB_DB || 'tripkitty');
   if (!indexesReady) {
     indexesReady = Promise.all([
-      db.collection('trips').createIndex({ key: 1 }, { unique: true }),
-      db.collection('entries').createIndex({ tripId: 1, date: -1 }),
-    ]).catch((e) => {
+      db.collection<TripDoc>('trips').createIndex({ key: 1 }, { unique: true }),
+      db.collection<EntryDoc>('entries').createIndex({ tripId: 1, date: -1 }),
+    ]).catch((e: unknown) => {
       indexesReady = null;
       throw e;
     });

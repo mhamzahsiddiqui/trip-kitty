@@ -1,8 +1,10 @@
-import express from 'express';
+import express, { type ErrorRequestHandler, type Request, type RequestHandler } from 'express';
 import crypto from 'node:crypto';
-import { getDb } from './db.js';
-import { emailEnabled, sendEmail, appUrl } from './email.js';
-import { CURRENCIES, computeShares, balances, settlePlan, fmt } from '../shared/money.js';
+import { getDb, type EntryDoc, type TripDoc } from './db';
+import { emailEnabled, sendEmail, appUrl, type MailContent } from './email';
+import { CURRENCIES, computeShares, balances, settlePlan, fmt } from '../shared/money';
+import type { Currency, EntryInput, Member, MemberId, Split, SplitType, Trip, Entry } from '../shared/types';
+import type { Db } from 'mongodb';
 
 // Anyone holding a trip's secret link (its `key`) can view and edit that trip.
 // There are no accounts; the key is the access token, so it is long and random.
@@ -15,37 +17,48 @@ const newId = (bytes = 9) => crypto.randomBytes(bytes).toString('base64url');
 const now = () => Date.now();
 
 class HttpError extends Error {
-  constructor(status, message) {
+  readonly expose = true;
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
     super(message);
-    this.status = status;
-    this.expose = true;
   }
 }
-const bad = (msg) => new HttpError(400, msg);
+const bad = (msg: string) => new HttpError(400, msg);
 
-const str = (v, max, field, { required = false } = {}) => {
+// Request bodies are untrusted JSON, so every field is `unknown` until checked.
+type Body = Record<string, unknown>;
+const obj = (v: unknown): Body => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Body) : {});
+const bodyOf = (req: Request): Body => obj(req.body);
+const idOf = (v: unknown): string => (typeof v === 'string' ? v : '');
+const param = (req: Request, name: string): string => req.params[name] ?? '';
+
+const str = (v: unknown, max: number, field: string, { required = false } = {}) => {
   const s = typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim();
   if (required && !s) throw bad(`${field} is required`);
   if (s.length > max) throw bad(`${field} is too long (max ${max} characters)`);
   return s;
 };
-const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
-const isEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
-const amountOf = (v) => {
-  if (!Number.isInteger(v) || v <= 0 || v > 1e11) throw bad('Amount must be a positive number');
+const isDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const isCurrency = (c: unknown): c is Currency => (CURRENCIES as readonly unknown[]).includes(c);
+const amountOf = (v: unknown) => {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0 || v > 1e11) throw bad('Amount must be a positive number');
   return v;
 };
 
-function cleanMember(m, existingId) {
-  const name = str(m?.name, 40, 'Name', { required: true });
-  const phone = str(m?.phone, 20, 'Mobile');
+function cleanMember(input: unknown, existingId?: MemberId): Member {
+  const m = obj(input);
+  const name = str(m.name, 40, 'Name', { required: true });
+  const phone = str(m.phone, 20, 'Mobile');
   if (phone && !/^[+\d][\d\s()-]{5,}$/.test(phone)) throw bad(`Check the mobile number for ${name}`);
-  const email = str(m?.email, 120, 'Email').toLowerCase();
+  const email = str(m.email, 120, 'Email').toLowerCase();
   if (email && !isEmail(email)) throw bad(`Check the email address for ${name}`);
   return { id: existingId || newId(6), name, phone, email };
 }
 
-function publicTrip(t) {
+function publicTrip(t: TripDoc): Trip {
   return {
     key: t.key,
     name: t.name,
@@ -56,50 +69,60 @@ function publicTrip(t) {
     members: t.members.map(({ id, name, phone, email, invitedAt, remindedAt }) => ({ id, name, phone, email, invitedAt, remindedAt })),
   };
 }
-const publicEntry = ({ _id, tripId, ...rest }) => ({ id: _id, ...rest });
+const publicEntry = ({ _id, tripId: _tripId, ...rest }: EntryDoc): Entry => ({ id: _id, ...rest });
 
-async function loadTrip(db, key) {
-  if (typeof key !== 'string' || key.length < 16 || key.length > 64) throw new HttpError(404, 'Trip not found');
-  const trip = await db.collection('trips').findOne({ key });
+const trips = (db: Db) => db.collection<TripDoc>('trips');
+const entries = (db: Db) => db.collection<EntryDoc>('entries');
+
+async function loadTrip(db: Db, key: string): Promise<TripDoc> {
+  if (key.length < 16 || key.length > 64) throw new HttpError(404, 'Trip not found');
+  const trip = await trips(db).findOne({ key });
   if (!trip) throw new HttpError(404, 'Trip not found. Check the link.');
   return trip;
 }
-const loadEntries = (db, tripId) => db.collection('entries').find({ tripId }).sort({ date: -1, createdAt: -1 }).limit(5000).toArray();
+const loadEntries = (db: Db, tripId: string) =>
+  entries(db).find({ tripId }).sort({ date: -1, createdAt: -1 }).limit(5000).toArray() as Promise<EntryDoc[]>;
 
-function buildEntry(body, trip) {
+function buildEntry(body: Body, trip: TripDoc): EntryInput & { shares?: Record<MemberId, number> } {
   const ids = new Set(trip.members.map((m) => m.id));
-  const kind = body?.kind === 'payment' ? 'payment' : 'expense';
-  const date = isDate(body?.date) ? body.date : new Date().toISOString().slice(0, 10);
-  const amount = amountOf(body?.amount);
+  const kind = body.kind === 'payment' ? 'payment' : 'expense';
+  const date = isDate(body.date) ? body.date : new Date().toISOString().slice(0, 10);
+  const amount = amountOf(body.amount);
 
   if (kind === 'payment') {
-    const { from, to } = body;
+    const from = idOf(body.from);
+    const to = idOf(body.to);
     if (!ids.has(from) || !ids.has(to)) throw bad('Pick who paid and who received it');
     if (from === to) throw bad('Pick two different people');
     return { kind, from, to, amount, date, note: str(body.note, 60, 'Note') };
   }
 
-  const desc = str(body?.desc, 80, 'Description', { required: true });
-  if (!ids.has(body?.paidBy)) throw bad('Pick who paid');
-  const type = body?.split?.type || 'equal';
-  const include = {};
-  const vals = {};
+  const desc = str(body.desc, 80, 'Description', { required: true });
+  const paidBy = idOf(body.paidBy);
+  if (!ids.has(paidBy)) throw bad('Pick who paid');
+  const rawSplit = obj(body.split);
+  const rawInclude = obj(rawSplit.include);
+  const rawVals = obj(rawSplit.vals);
+  const type = (rawSplit.type || 'equal') as SplitType;
+  const include: Split['include'] = {};
+  const vals: Split['vals'] = {};
   for (const id of ids) {
-    if (body?.split?.include?.[id]) include[id] = true;
-    const v = body?.split?.vals?.[id];
+    if (rawInclude[id]) include[id] = true;
+    const v = rawVals[id];
     if (v !== undefined && v !== null && String(v).trim() !== '') vals[id] = String(v).slice(0, 20);
   }
-  const split = { type, include, vals };
+  const split: Split = { type, include, vals };
   // The server recomputes everyone's share so stored numbers always add up.
   const r = computeShares({ amount, split }, trip.members, trip.currency);
   if (r.error) throw bad(r.error);
-  return { kind, desc, amount, paidBy: body.paidBy, date, split, shares: r.shares };
+  return { kind, desc, amount, paidBy, date, split, shares: r.shares };
 }
 
 /** Turn MongoDB connection failures into a message that says what to fix (no secrets included). */
-export function describeDbError(err) {
-  const name = err?.name || '';
-  const msg = String(err?.message || '');
+export function describeDbError(err: unknown): string | null {
+  const e = err as { name?: unknown; message?: unknown } | null | undefined;
+  const name = String(e?.name || '');
+  const msg = String(e?.message || '');
   if (!/^Mongo/.test(name) && !/querySrv|ECONNREFUSED|ENOTFOUND|Server selection timed out/i.test(msg)) return null;
   if (name === 'MongoParseError' || name === 'MongoInvalidArgumentError') {
     return "Can't connect to the database: MONGODB_URI is not a valid connection string (special characters in the password must be URL-encoded).";
@@ -120,7 +143,12 @@ export function describeDbError(err) {
   return "Can't connect to the database right now. Try again in a minute.";
 }
 
-const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+type AsyncHandler = (req: Request, res: Parameters<RequestHandler>[1]) => Promise<unknown>;
+const wrap =
+  (fn: AsyncHandler): RequestHandler =>
+  (req, res, next) => {
+    fn(req, res).catch(next);
+  };
 
 export function createApp() {
   const app = express();
@@ -132,15 +160,16 @@ export function createApp() {
   // Health check. Also pings the database so a bad MONGODB_URI or a paused cluster shows up here.
   r.get(
     '/health',
-    wrap(async (req, res) => {
+    wrap(async (_req, res) => {
       let database = 'ok';
       try {
         const db = await getDb();
         if (typeof db.command === 'function') await db.command({ ping: 1 });
       } catch (e) {
         // The raw error goes to the function log so unknown failures can still be diagnosed.
-        console.error('Health check database error:', e.name, e.code ?? '', e.message);
-        database = describeDbError(e) || e.message;
+        const { name, code, message } = e as { name?: string; code?: unknown; message?: string };
+        console.error('Health check database error:', name, code ?? '', message);
+        database = describeDbError(e) || String(message);
       }
       res.status(database === 'ok' ? 200 : 503).json({ ok: database === 'ok', database, emailEnabled: emailEnabled() });
     }),
@@ -151,12 +180,16 @@ export function createApp() {
     '/trips',
     wrap(async (req, res) => {
       const db = await getDb();
-      const name = str(req.body?.name, 60, 'Trip name', { required: true });
-      const currency = CURRENCIES.includes(req.body?.currency) ? req.body.currency : 'INR';
-      const members = (Array.isArray(req.body?.members) ? req.body.members : []).filter((m) => m?.name?.trim()).slice(0, 50).map((m) => cleanMember(m));
+      const body = bodyOf(req);
+      const name = str(body.name, 60, 'Trip name', { required: true });
+      const currency = isCurrency(body.currency) ? body.currency : 'INR';
+      const members = (Array.isArray(body.members) ? (body.members as unknown[]) : [])
+        .filter((m) => str(obj(m).name, Infinity, 'Name'))
+        .slice(0, 50)
+        .map((m) => cleanMember(m));
       if (members.length < 2) throw bad('Add at least two people to split with');
-      const trip = { _id: newId(), key: newId(18), name, currency, members, createdAt: now(), updatedAt: now() };
-      await db.collection('trips').insertOne(trip);
+      const trip: TripDoc = { _id: newId(), key: newId(18), name, currency, members, createdAt: now(), updatedAt: now() };
+      await trips(db).insertOne(trip);
       res.status(201).json({ trip: publicTrip(trip), entries: [] });
     }),
   );
@@ -166,7 +199,7 @@ export function createApp() {
     '/trips/:key',
     wrap(async (req, res) => {
       const db = await getDb();
-      const trip = await loadTrip(db, req.params.key);
+      const trip = await loadTrip(db, param(req, 'key'));
       res.set('Cache-Control', 'no-store');
       res.json({ trip: publicTrip(trip), entries: (await loadEntries(db, trip._id)).map(publicEntry) });
     }),
@@ -176,14 +209,15 @@ export function createApp() {
     '/trips/:key',
     wrap(async (req, res) => {
       const db = await getDb();
-      const trip = await loadTrip(db, req.params.key);
-      const set = { updatedAt: now() };
-      if (req.body?.name !== undefined) set.name = str(req.body.name, 60, 'Trip name', { required: true });
-      if (req.body?.currency !== undefined) {
-        if (!CURRENCIES.includes(req.body.currency)) throw bad('Unsupported currency');
-        set.currency = req.body.currency;
+      const trip = await loadTrip(db, param(req, 'key'));
+      const body = bodyOf(req);
+      const set: Partial<TripDoc> = { updatedAt: now() };
+      if (body.name !== undefined) set.name = str(body.name, 60, 'Trip name', { required: true });
+      if (body.currency !== undefined) {
+        if (!isCurrency(body.currency)) throw bad('Unsupported currency');
+        set.currency = body.currency;
       }
-      await db.collection('trips').updateOne({ _id: trip._id }, { $set: set });
+      await trips(db).updateOne({ _id: trip._id }, { $set: set });
       res.json({ trip: publicTrip({ ...trip, ...set }) });
     }),
   );
@@ -192,9 +226,9 @@ export function createApp() {
     '/trips/:key',
     wrap(async (req, res) => {
       const db = await getDb();
-      const trip = await loadTrip(db, req.params.key);
-      await db.collection('entries').deleteMany({ tripId: trip._id });
-      await db.collection('trips').deleteOne({ _id: trip._id });
+      const trip = await loadTrip(db, param(req, 'key'));
+      await entries(db).deleteMany({ tripId: trip._id });
+      await trips(db).deleteOne({ _id: trip._id });
       res.status(204).end();
     }),
   );
@@ -204,10 +238,10 @@ export function createApp() {
     '/trips/:key/members',
     wrap(async (req, res) => {
       const db = await getDb();
-      const trip = await loadTrip(db, req.params.key);
+      const trip = await loadTrip(db, param(req, 'key'));
       if (trip.members.length >= 50) throw bad('A trip can have up to 50 people');
       const m = cleanMember(req.body);
-      await db.collection('trips').updateOne({ _id: trip._id }, { $push: { members: m }, $set: { updatedAt: now() } });
+      await trips(db).updateOne({ _id: trip._id }, { $push: { members: m }, $set: { updatedAt: now() } });
       res.status(201).json({ trip: publicTrip({ ...trip, members: [...trip.members, m] }) });
     }),
   );
@@ -216,12 +250,12 @@ export function createApp() {
     '/trips/:key/members/:id',
     wrap(async (req, res) => {
       const db = await getDb();
-      const trip = await loadTrip(db, req.params.key);
-      const old = trip.members.find((m) => m.id === req.params.id);
+      const trip = await loadTrip(db, param(req, 'key'));
+      const old = trip.members.find((m) => m.id === param(req, 'id'));
       if (!old) throw new HttpError(404, 'Person not found');
       const m = { ...old, ...cleanMember(req.body, old.id) };
       const members = trip.members.map((x) => (x.id === old.id ? m : x));
-      await db.collection('trips').updateOne({ _id: trip._id }, { $set: { members, updatedAt: now() } });
+      await trips(db).updateOne({ _id: trip._id }, { $set: { members, updatedAt: now() } });
       res.json({ trip: publicTrip({ ...trip, members }) });
     }),
   );
@@ -230,16 +264,16 @@ export function createApp() {
     '/trips/:key/members/:id',
     wrap(async (req, res) => {
       const db = await getDb();
-      const trip = await loadTrip(db, req.params.key);
-      const id = req.params.id;
-      const used = await db.collection('entries').findOne({
+      const trip = await loadTrip(db, param(req, 'key'));
+      const id = param(req, 'id');
+      const used = await entries(db).findOne({
         tripId: trip._id,
         $or: [{ paidBy: id }, { from: id }, { to: id }, { [`shares.${id}`]: { $exists: true } }],
       });
       if (used) throw bad('This person has expenses on the trip, so they can’t be removed');
       const members = trip.members.filter((m) => m.id !== id);
       if (members.length < 2) throw bad('A trip needs at least two people');
-      await db.collection('trips').updateOne({ _id: trip._id }, { $set: { members, updatedAt: now() } });
+      await trips(db).updateOne({ _id: trip._id }, { $set: { members, updatedAt: now() } });
       res.json({ trip: publicTrip({ ...trip, members }) });
     }),
   );
@@ -249,10 +283,10 @@ export function createApp() {
     '/trips/:key/entries',
     wrap(async (req, res) => {
       const db = await getDb();
-      const trip = await loadTrip(db, req.params.key);
-      const entry = { _id: newId(), tripId: trip._id, ...buildEntry(req.body, trip), createdAt: now(), updatedAt: now() };
-      await db.collection('entries').insertOne(entry);
-      await db.collection('trips').updateOne({ _id: trip._id }, { $set: { updatedAt: now() } });
+      const trip = await loadTrip(db, param(req, 'key'));
+      const entry = { _id: newId(), tripId: trip._id, ...buildEntry(bodyOf(req), trip), createdAt: now(), updatedAt: now() } as EntryDoc;
+      await entries(db).insertOne(entry);
+      await trips(db).updateOne({ _id: trip._id }, { $set: { updatedAt: now() } });
       res.status(201).json({ entry: publicEntry(entry) });
     }),
   );
@@ -261,12 +295,18 @@ export function createApp() {
     '/trips/:key/entries/:id',
     wrap(async (req, res) => {
       const db = await getDb();
-      const trip = await loadTrip(db, req.params.key);
-      const existing = await db.collection('entries').findOne({ _id: req.params.id, tripId: trip._id });
+      const trip = await loadTrip(db, param(req, 'key'));
+      const existing = await entries(db).findOne({ _id: param(req, 'id'), tripId: trip._id });
       if (!existing) throw new HttpError(404, 'That expense was deleted');
-      const entry = { _id: existing._id, tripId: trip._id, ...buildEntry(req.body, trip), createdAt: existing.createdAt, updatedAt: now() };
-      await db.collection('entries').replaceOne({ _id: existing._id }, entry);
-      await db.collection('trips').updateOne({ _id: trip._id }, { $set: { updatedAt: now() } });
+      const entry = {
+        _id: existing._id,
+        tripId: trip._id,
+        ...buildEntry(bodyOf(req), trip),
+        createdAt: existing.createdAt,
+        updatedAt: now(),
+      } as EntryDoc;
+      await entries(db).replaceOne({ _id: existing._id }, entry);
+      await trips(db).updateOne({ _id: trip._id }, { $set: { updatedAt: now() } });
       res.json({ entry: publicEntry(entry) });
     }),
   );
@@ -275,9 +315,9 @@ export function createApp() {
     '/trips/:key/entries/:id',
     wrap(async (req, res) => {
       const db = await getDb();
-      const trip = await loadTrip(db, req.params.key);
-      await db.collection('entries').deleteOne({ _id: req.params.id, tripId: trip._id });
-      await db.collection('trips').updateOne({ _id: trip._id }, { $set: { updatedAt: now() } });
+      const trip = await loadTrip(db, param(req, 'key'));
+      await entries(db).deleteOne({ _id: param(req, 'id'), tripId: trip._id });
+      await trips(db).updateOne({ _id: trip._id }, { $set: { updatedAt: now() } });
       res.status(204).end();
     }),
   );
@@ -288,13 +328,14 @@ export function createApp() {
     wrap(async (req, res) => {
       if (!emailEnabled()) throw new HttpError(503, 'Automatic email is not set up yet (RESEND_API_KEY is missing)');
       const db = await getDb();
-      const trip = await loadTrip(db, req.params.key);
-      const type = req.body?.type === 'remind' ? 'remind' : 'invite';
-      const to = trip.members.find((m) => m.id === req.body?.memberId);
+      const trip = await loadTrip(db, param(req, 'key'));
+      const body = bodyOf(req);
+      const type = body.type === 'remind' ? 'remind' : 'invite';
+      const to = trip.members.find((m) => m.id === body.memberId);
       if (!to) throw new HttpError(404, 'Person not found');
       if (!to.email) throw bad(`Add an email address for ${to.name} first`);
-      const from = trip.members.find((m) => m.id === req.body?.fromMemberId);
-      const note = str(req.body?.note, 300, 'Note');
+      const from = trip.members.find((m) => m.id === body.fromMemberId);
+      const note = str(body.note, 300, 'Note');
 
       const last = type === 'remind' ? to.remindedAt : to.invitedAt;
       const cooldown = type === 'remind' ? REMIND_COOLDOWN_MS : INVITE_COOLDOWN_MS;
@@ -308,7 +349,7 @@ export function createApp() {
 
       const link = `${appUrl()}/t/${trip.key}`;
       const sender = from?.name || 'A friend';
-      let mail;
+      let mail: MailContent;
       if (type === 'invite') {
         mail = {
           subject: `${sender} added you to "${trip.name}" on Trip Kitty`,
@@ -317,10 +358,10 @@ export function createApp() {
           buttonText: 'Open the trip',
         };
       } else {
-        const entries = await loadEntries(db, trip._id);
-        const plan = settlePlan(balances(trip.members, entries).net).filter((p) => p.from === to.id);
+        const tripEntries = await loadEntries(db, trip._id);
+        const plan = settlePlan(balances(trip.members, tripEntries).net).filter((p) => p.from === to.id);
         if (!plan.length) throw bad(`${to.name} doesn't owe anything right now`);
-        const nameOf = (id) => trip.members.find((m) => m.id === id)?.name || 'someone';
+        const nameOf = (id: MemberId) => trip.members.find((m) => m.id === id)?.name || 'someone';
         const total = plan.reduce((a, b) => a + b.amount, 0);
         const lines = plan.map((p) => `• ${fmt(p.amount, trip.currency)} to ${nameOf(p.to)}`).join('\n');
         mail = {
@@ -335,7 +376,7 @@ export function createApp() {
 
       const stampField = type === 'remind' ? 'remindedAt' : 'invitedAt';
       const members = trip.members.map((m) => (m.id === to.id ? { ...m, [stampField]: now() } : m));
-      await db.collection('trips').updateOne({ _id: trip._id }, { $set: { members, emailLog: { day, count: sentToday + 1 } } });
+      await trips(db).updateOne({ _id: trip._id }, { $set: { members, emailLog: { day, count: sentToday + 1 } } });
       res.json({ ok: true, trip: publicTrip({ ...trip, members }) });
     }),
   );
@@ -344,17 +385,20 @@ export function createApp() {
   app.use('/api', r);
   app.use('/.netlify/functions/api', r);
 
-  app.use((req, res) => res.status(404).json({ error: 'Not found' }));
-  // eslint-disable-next-line no-unused-vars
-  app.use((err, req, res, next) => {
+  app.use((_req, res) => {
+    res.status(404).json({ error: 'Not found' });
+  });
+  const onError: ErrorRequestHandler = (err: { status?: number; expose?: boolean; type?: string; message?: string }, _req, res, _next) => {
     const dbMessage = describeDbError(err);
     if (dbMessage) {
-      console.error('Database error:', err.name, err.message);
-      return res.status(503).json({ error: dbMessage });
+      console.error('Database error:', (err as Error).name, err.message);
+      res.status(503).json({ error: dbMessage });
+      return;
     }
     const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
     if (status >= 500 && !err.expose) console.error(err);
     res.status(status).json({ error: err.expose || status < 500 ? err.message : 'Something went wrong on the server. Try again.' });
-  });
+  };
+  app.use(onError);
   return app;
 }

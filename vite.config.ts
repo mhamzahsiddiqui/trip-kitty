@@ -13,7 +13,7 @@ export default defineConfig({
     // Maths and API tests run in Node; React component tests run in a simulated browser.
     projects: [
       { extends: true, test: { name: 'node', environment: 'node', include: ['shared/**/*.test.*', 'server/**/*.test.*'] } },
-      { extends: true, test: { name: 'dom', environment: 'jsdom', include: ['src/**/*.test.*'], setupFiles: ['src/test/setup.js'] } },
+      { extends: true, test: { name: 'dom', environment: 'jsdom', include: ['src/**/*.test.*'], setupFiles: ['src/test/setup.ts'] } },
     ],
     coverage: { include: ['shared/**', 'server/**', 'src/**'], exclude: ['**/*.test.*', 'src/test/**'] },
   },

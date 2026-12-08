@@ -1,21 +1,33 @@
-import { useState } from 'react';
-import Sheet from './Sheet.jsx';
-import ConfirmButton from './ConfirmButton.jsx';
-import { parseMoney } from '../../shared/money.js';
-import { today } from '../lib/util.js';
+import { useState, type FormEvent } from 'react';
+import Sheet from './Sheet';
+import ConfirmButton from './ConfirmButton';
+import { parseMoney } from '../../shared/money';
+import { today } from '../lib/util';
+import type { MemberId, Payment, PaymentInput, Transfer, Trip } from '../../shared/types';
 
-export default function PaymentSheet({ trip, entry, preset, onSave, onDelete, onClose }) {
+interface Props {
+  trip: Trip;
+  entry?: Payment | undefined;
+  /** Pre-fills a suggested settle-up payment. */
+  preset?: Transfer | undefined;
+  /** Resolves to an error message, or null when saved. */
+  onSave: (payment: PaymentInput) => Promise<string | null>;
+  onDelete: () => void;
+  onClose: () => void;
+}
+
+export default function PaymentSheet({ trip, entry, preset, onSave, onDelete, onClose }: Props) {
   const ms = trip.members;
-  const start = entry || preset || { from: ms[0]?.id, to: ms[1]?.id, amount: 0 };
-  const [from, setFrom] = useState(start.from);
-  const [to, setTo] = useState(start.to);
+  const start = entry || preset || { from: ms[0]?.id ?? '', to: ms[1]?.id ?? '', amount: 0 };
+  const [from, setFrom] = useState<MemberId>(start.from);
+  const [to, setTo] = useState<MemberId>(start.to);
   const [amountStr, setAmountStr] = useState(start.amount ? String(start.amount / 100) : '');
   const [date, setDate] = useState(entry?.date || today());
   const [note, setNote] = useState(entry?.note || '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  async function submit(e) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     const amount = parseMoney(amountStr);
     if (from === to) return setError('Pick two different people.');
@@ -28,7 +40,7 @@ export default function PaymentSheet({ trip, entry, preset, onSave, onDelete, on
     }
   }
 
-  const select = (value, set) => (
+  const select = (value: MemberId, set: (id: MemberId) => void) => (
     <select value={value} onChange={(e) => set(e.target.value)}>
       {ms.map((m) => (
         <option key={m.id} value={m.id}>

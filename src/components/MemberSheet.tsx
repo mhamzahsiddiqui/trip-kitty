@@ -1,14 +1,25 @@
-import { useState } from 'react';
-import Sheet from './Sheet.jsx';
-import ConfirmButton from './ConfirmButton.jsx';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
+import Sheet from './Sheet';
+import ConfirmButton from './ConfirmButton';
+import type { Member, MemberInput } from '../../shared/types';
 
-export default function MemberSheet({ member, used, onSave, onRemove, onClose }) {
-  const [form, setForm] = useState({ name: member?.name || '', phone: member?.phone || '', email: member?.email || '' });
+interface Props {
+  member?: Member | undefined;
+  /** The person has expenses or payments, so can't be removed. */
+  used?: boolean;
+  /** Resolves to an error message, or null when saved. */
+  onSave: (member: MemberInput) => Promise<string | null>;
+  onRemove: () => void;
+  onClose: () => void;
+}
+
+export default function MemberSheet({ member, used, onSave, onRemove, onClose }: Props) {
+  const [form, setForm] = useState<MemberInput>({ name: member?.name || '', phone: member?.phone || '', email: member?.email || '' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k: keyof MemberInput) => (e: ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  async function submit(e) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     if (!form.name.trim()) return setError('Enter a name.');
     if (form.email && !/^\S+@\S+\.\S+$/.test(form.email)) return setError('Check the email address.');

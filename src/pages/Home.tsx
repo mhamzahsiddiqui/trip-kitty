@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import NewTripSheet from '../components/NewTripSheet.jsx';
-import DeleteTripSheet from '../components/DeleteTripSheet.jsx';
-import { recentTrips } from '../lib/local.js';
-import { firstName } from '../lib/util.js';
+import NewTripSheet from '../components/NewTripSheet';
+import DeleteTripSheet from '../components/DeleteTripSheet';
+import { recentTrips, type RecentTrip } from '../lib/local';
+import { firstName } from '../lib/util';
 
 export default function Home() {
   const [creating, setCreating] = useState(false);
   const [trips, setTrips] = useState(recentTrips);
-  const [deleting, setDeleting] = useState(null);
+  const [deleting, setDeleting] = useState<RecentTrip | null>(null);
   return (
     <>
       <section className="intro">

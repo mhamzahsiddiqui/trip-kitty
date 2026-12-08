@@ -1,25 +1,27 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Sheet from './Sheet.jsx';
-import { CURRENCIES } from '../../shared/money.js';
-import { api } from '../api.js';
-import { rememberTrip, setMe } from '../lib/local.js';
-import { useToast } from './Toast.jsx';
+import Sheet from './Sheet';
+import { CURRENCIES } from '../../shared/money';
+import { api, errorMessage } from '../api';
+import { rememberTrip, setMe } from '../lib/local';
+import { useToast } from './Toast';
 
-const blank = () => ({ name: '', phone: '', email: '' });
+import type { Currency, MemberInput } from '../../shared/types';
 
-export default function NewTripSheet({ onClose }) {
+const blank = (): MemberInput => ({ name: '', phone: '', email: '' });
+
+export default function NewTripSheet({ onClose }: { onClose: () => void }) {
   const nav = useNavigate();
   const toast = useToast();
   const [name, setName] = useState('');
-  const [currency, setCurrency] = useState('INR');
+  const [currency, setCurrency] = useState<Currency>('INR');
   const [people, setPeople] = useState([blank(), blank()]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const setPerson = (i, field, value) => setPeople((ps) => ps.map((p, j) => (j === i ? { ...p, [field]: value } : p)));
+  const setPerson = (i: number, field: keyof MemberInput, value: string) => setPeople((ps) => ps.map((p, j) => (j === i ? { ...p, [field]: value } : p)));
 
-  async function submit(e) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     const filled = people.filter((p) => p.name.trim());
     if (!name.trim()) return setError('Give the trip a name.');
@@ -29,11 +31,11 @@ export default function NewTripSheet({ onClose }) {
     try {
       const { trip } = await api.createTrip({ name, currency, members: filled });
       rememberTrip(trip);
-      setMe(trip.key, trip.members[0].id); // first person is "you"
+      setMe(trip.key, trip.members[0]?.id ?? null); // first person is "you"
       toast('Trip created');
       nav(`/t/${trip.key}`);
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
       setSaving(false);
     }
   }
@@ -48,7 +50,7 @@ export default function NewTripSheet({ onClose }) {
           </label>
           <label className="field">
             <span>Currency</span>
-            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            <select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>
               {CURRENCIES.map((c) => (
                 <option key={c}>{c}</option>
               ))}

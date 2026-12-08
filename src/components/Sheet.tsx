@@ -1,9 +1,17 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
+
+interface Props {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}
 
 /** Bottom sheet on phones, centred dialog on wider screens. */
-export default function Sheet({ title, onClose, children }) {
+export default function Sheet({ title, onClose, children }: Props) {
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -13,7 +21,9 @@ export default function Sheet({ title, onClose, children }) {
     };
   }, [onClose]);
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="scrim" onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         {children}

@@ -1,12 +1,14 @@
-import { createContext, useCallback, useContext, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 
-const ToastCtx = createContext(() => {});
+type ShowToast = (message: string) => void;
+
+const ToastCtx = createContext<ShowToast>(() => {});
 export const useToast = () => useContext(ToastCtx);
 
-export function ToastProvider({ children }) {
+export function ToastProvider({ children }: { children: ReactNode }) {
   const [msg, setMsg] = useState('');
-  const timer = useRef();
-  const show = useCallback((m) => {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const show = useCallback<ShowToast>((m) => {
     setMsg(m);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setMsg(''), 3000);

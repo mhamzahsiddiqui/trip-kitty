@@ -1,11 +1,20 @@
 import { useState } from 'react';
-import Sheet from './Sheet.jsx';
-import { api } from '../api.js';
-import { forgetTrip } from '../lib/local.js';
-import { useToast } from './Toast.jsx';
+import Sheet from './Sheet';
+import { api, ApiError, errorMessage } from '../api';
+import { forgetTrip } from '../lib/local';
+import { useToast } from './Toast';
+
+import type { Trip } from '../../shared/types';
+
+interface Props {
+  trip: Pick<Trip, 'key' | 'name'>;
+  expenseCount?: number;
+  onDeleted: () => void;
+  onClose: () => void;
+}
 
 /** Confirms, then deletes a trip and all its expenses for everyone who has the link. */
-export default function DeleteTripSheet({ trip, expenseCount, onDeleted, onClose }) {
+export default function DeleteTripSheet({ trip, expenseCount, onDeleted, onClose }: Props) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -16,8 +25,8 @@ export default function DeleteTripSheet({ trip, expenseCount, onDeleted, onClose
     try {
       await api.deleteTrip(trip.key);
     } catch (e) {
-      if (e.status !== 404) {
-        setError(e.message);
+      if (!(e instanceof ApiError && e.status === 404)) {
+        setError(errorMessage(e));
         setBusy(false);
         return;
       }
