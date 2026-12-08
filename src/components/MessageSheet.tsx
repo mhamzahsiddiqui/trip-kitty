@@ -22,7 +22,19 @@ export interface MessageSheetProps {
 }
 
 /** Shared sheet for invites, reminders and the group settle-up summary. */
-export default function MessageSheet({ title, person, initialMessage, subject, link, trip, onAutoEmail, sentAt, onEditPerson, onClose, groupHint }: MessageSheetProps) {
+export default function MessageSheet({
+  title,
+  person,
+  initialMessage,
+  subject,
+  link,
+  trip,
+  onAutoEmail,
+  sentAt,
+  onEditPerson,
+  onClose,
+  groupHint,
+}: MessageSheetProps) {
   const toast = useToast();
   const [message, setMessage] = useState(initialMessage);
   return (

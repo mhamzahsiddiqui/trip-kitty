@@ -16,13 +16,7 @@ export default function ConfirmButton({ children, onConfirm, className = 'btn da
     return () => clearTimeout(t);
   }, [armed]);
   return (
-    <button
-      type="button"
-      className={className}
-      data-armed={armed || undefined}
-      disabled={disabled}
-      onClick={() => (armed ? onConfirm() : setArmed(true))}
-    >
+    <button type="button" className={className} data-armed={armed || undefined} disabled={disabled} onClick={() => (armed ? onConfirm() : setArmed(true))}>
       {armed ? 'Tap again to confirm' : children}
     </button>
   );

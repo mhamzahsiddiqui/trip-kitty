@@ -41,8 +41,8 @@ export default function DeleteTripSheet({ trip, expenseCount, onDeleted, onClose
     <Sheet title={`Delete "${trip.name}"?`} onClose={onClose}>
       <div className="form">
         <p>
-          This deletes the trip and everything in it{expenseCount ? ` (${expenseCount} expense${expenseCount === 1 ? '' : 's'})` : ''} for <b>everyone</b> who has the
-          link. It can't be undone.
+          This deletes the trip and everything in it{expenseCount ? ` (${expenseCount} expense${expenseCount === 1 ? '' : 's'})` : ''} for <b>everyone</b> who
+          has the link. It can't be undone.
         </p>
         <p className="hint">Settle up first if anyone still owes money, so nobody loses track of it.</p>
         <p className="status bad">{error}</p>

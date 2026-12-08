@@ -6,7 +6,10 @@ export default function Layout() {
     <div className="wrap">
       <header className="bar">
         <Link to="/" className="brand">
-          <span className="brand-mark" aria-hidden="true">₹</span>Trip Kitty
+          <span className="brand-mark" aria-hidden="true">
+            ₹
+          </span>
+          Trip Kitty
         </Link>
         <span className="grow" />
         {pathname !== '/' && (

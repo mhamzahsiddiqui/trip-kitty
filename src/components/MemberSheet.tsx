@@ -51,12 +51,7 @@ export default function MemberSheet({ member, used, onSave, onRemove, onClose }:
         <p className="hint">Indian 10-digit numbers get +91 added for WhatsApp. For other countries, include the country code.</p>
         <p className="status bad">{error}</p>
         <div className="sheet-actions">
-          {member &&
-            (used ? (
-              <span className="hint">Has expenses, so can't be removed.</span>
-            ) : (
-              <ConfirmButton onConfirm={onRemove}>Remove</ConfirmButton>
-            ))}
+          {member && (used ? <span className="hint">Has expenses, so can't be removed.</span> : <ConfirmButton onConfirm={onRemove}>Remove</ConfirmButton>)}
           <span className="grow" />
           <button type="button" className="btn ghost" onClick={onClose}>
             Cancel

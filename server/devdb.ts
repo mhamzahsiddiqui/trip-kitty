@@ -11,8 +11,7 @@ type Doc = Record<string, unknown>;
 type Query = Record<string, unknown>;
 type Sortable = string | number;
 
-const get = (doc: unknown, p: string): unknown =>
-  p.split('.').reduce<unknown>((o, k) => (o == null ? undefined : (o as Doc)[k]), doc);
+const get = (doc: unknown, p: string): unknown => p.split('.').reduce<unknown>((o, k) => (o == null ? undefined : (o as Doc)[k]), doc);
 const matches = (doc: Doc, q: Query): boolean =>
   Object.entries(q).every(([k, v]) => {
     if (k === '$or') return (v as Query[]).some((sub) => matches(doc, sub));
@@ -47,7 +46,9 @@ export function createMemoryDb(file?: string): Db {
       },
       findOne: async (q: Query) => clone(docs().find((d) => matches(d, q)) ?? null),
       find: (q: Query) => {
-        let out = docs().filter((d) => matches(d, q)).map(clone);
+        let out = docs()
+          .filter((d) => matches(d, q))
+          .map(clone);
         const cur = {
           sort: (spec: Record<string, 1 | -1>) => {
             const keys = Object.entries(spec);

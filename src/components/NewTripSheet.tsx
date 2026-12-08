@@ -74,7 +74,12 @@ export default function NewTripSheet({ onClose }: { onClose: () => void }) {
             <div className="grid3">
               <label className="field g-name">
                 <span>Name</span>
-                <input value={p.name} onChange={(e) => setPerson(i, 'name', e.target.value)} placeholder={i === 0 ? 'Your name' : "Friend's name"} maxLength={40} />
+                <input
+                  value={p.name}
+                  onChange={(e) => setPerson(i, 'name', e.target.value)}
+                  placeholder={i === 0 ? 'Your name' : "Friend's name"}
+                  maxLength={40}
+                />
               </label>
               <label className="field">
                 <span>Mobile</span>

@@ -35,7 +35,10 @@ export function rememberTrip(trip: Pick<Trip, 'key' | 'name' | 'currency' | 'mem
   write(RECENT, list.slice(0, 30));
 }
 export function forgetTrip(key: string) {
-  write(RECENT, recentTrips().filter((t) => t.key !== key));
+  write(
+    RECENT,
+    recentTrips().filter((t) => t.key !== key),
+  );
   try {
     localStorage.removeItem(ME + key);
   } catch {

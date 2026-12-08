@@ -25,31 +25,31 @@ export default function Home() {
         <div className="tickets">
           {trips.map((t) => (
             <div key={t.key} className="ticket-wrap">
-            <Link to={`/t/${t.key}`} className="ticket">
-              <div className="t-main">
-                <span className="eyebrow">
-                  {t.currency} · opened {new Date(t.seenAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                </span>
-                <span className="t-name">{t.name}</span>
-                <span className="t-people">{t.people.map(firstName).join(', ')}</span>
-              </div>
-              <div className="t-stub">
-                <span className="t-count">{t.people.length}</span>
-                <span className="eyebrow">people</span>
-              </div>
-            </Link>
-            <button type="button" className="ticket-delete" aria-label={`Delete ${t.name}`} title="Delete trip" onClick={() => setDeleting(t)}>
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 9Zm4 2v8h2v-8h-2Zm4 0v8h2v-8h-2Z"/></svg>
-            </button>
+              <Link to={`/t/${t.key}`} className="ticket">
+                <div className="t-main">
+                  <span className="eyebrow">
+                    {t.currency} · opened {new Date(t.seenAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                  </span>
+                  <span className="t-name">{t.name}</span>
+                  <span className="t-people">{t.people.map(firstName).join(', ')}</span>
+                </div>
+                <div className="t-stub">
+                  <span className="t-count">{t.people.length}</span>
+                  <span className="eyebrow">people</span>
+                </div>
+              </Link>
+              <button type="button" className="ticket-delete" aria-label={`Delete ${t.name}`} title="Delete trip" onClick={() => setDeleting(t)}>
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 9Zm4 2v8h2v-8h-2Zm4 0v8h2v-8h-2Z" />
+                </svg>
+              </button>
             </div>
           ))}
         </div>
       ) : (
         <div className="empty">
           <h2>No trips yet</h2>
-          <p className="muted">
-            Start one for your next getaway. Each trip gets its own private link to share with your friends, so nobody needs an account.
-          </p>
+          <p className="muted">Start one for your next getaway. Each trip gets its own private link to share with your friends, so nobody needs an account.</p>
           <button className="btn primary" onClick={() => setCreating(true)}>
             Create your first trip
           </button>

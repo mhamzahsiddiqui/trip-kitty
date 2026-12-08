@@ -82,8 +82,7 @@ async function loadTrip(db: Db, key: string): Promise<TripDoc> {
   if (!trip) throw new HttpError(404, 'Trip not found. Check the link.');
   return trip;
 }
-const loadEntries = (db: Db, tripId: string) =>
-  entries(db).find({ tripId }).sort({ date: -1, createdAt: -1 }).limit(5000).toArray() as Promise<EntryDoc[]>;
+const loadEntries = (db: Db, tripId: string) => entries(db).find({ tripId }).sort({ date: -1, createdAt: -1 }).limit(5000).toArray() as Promise<EntryDoc[]>;
 
 function buildEntry(body: Body, trip: TripDoc): EntryInput & { shares?: Record<MemberId, number> } {
   const ids = new Set(trip.members.map((m) => m.id));

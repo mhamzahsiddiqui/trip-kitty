@@ -40,7 +40,11 @@ test('full trip flow', async () => {
   expect(bad.body.error).toMatch(/100%/);
 
   const exp = await call('POST', `/trips/${key}/entries`, {
-    desc: 'Hotel', amount: 900000, paidBy: h, date: '2026-12-20', split: { type: 'equal', include: { [h]: true, [r]: true, [s]: true } },
+    desc: 'Hotel',
+    amount: 900000,
+    paidBy: h,
+    date: '2026-12-20',
+    split: { type: 'equal', include: { [h]: true, [r]: true, [s]: true } },
   });
   expect(exp.status).toBe(201);
   expect(exp.body.entry.shares).toEqual({ [h]: 300000, [r]: 300000, [s]: 300000 });

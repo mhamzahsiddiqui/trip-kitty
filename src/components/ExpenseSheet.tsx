@@ -110,7 +110,13 @@ export default function ExpenseSheet({ trip, entry, defaultPayer, onSave, onDele
                   {m.name}
                 </label>
                 <span className="sinput">
-                  <input id={`v-${m.id}`} inputMode="decimal" value={vals[m.id] ?? ''} onChange={(e) => setVals((x) => ({ ...x, [m.id]: e.target.value }))} placeholder="0" />
+                  <input
+                    id={`v-${m.id}`}
+                    inputMode="decimal"
+                    value={vals[m.id] ?? ''}
+                    onChange={(e) => setVals((x) => ({ ...x, [m.id]: e.target.value }))}
+                    placeholder="0"
+                  />
                   <em>{unit}</em>
                 </span>
                 <span className="sval num">{type !== 'exact' && shareOf(m.id) ? fmt(shareOf(m.id), trip.currency) : ''}</span>

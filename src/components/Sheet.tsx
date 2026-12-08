@@ -21,9 +21,12 @@ export default function Sheet({ title, onClose, children }: Props) {
     };
   }, [onClose]);
   return (
-    <div className="scrim" onMouseDown={(e) => {
+    <div
+      className="scrim"
+      onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
-      }}>
+      }}
+    >
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         {children}

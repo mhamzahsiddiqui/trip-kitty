@@ -118,7 +118,11 @@ export default function Trip() {
       return errorMessage(e);
     }
   };
-  const saveEntry = (id: string | undefined) => (body: EntryInput) => run(() => (id ? api.updateEntry(trip.key, id, body) : api.addEntry(trip.key, body)), body.kind === 'payment' ? 'Payment recorded' : id ? 'Expense updated' : 'Expense added');
+  const saveEntry = (id: string | undefined) => (body: EntryInput) =>
+    run(
+      () => (id ? api.updateEntry(trip.key, id, body) : api.addEntry(trip.key, body)),
+      body.kind === 'payment' ? 'Payment recorded' : id ? 'Expense updated' : 'Expense added',
+    );
   const runOrToast = async (fn: () => Promise<unknown>, okMsg: string) => {
     const err = await run(fn, okMsg);
     if (err) toast(err);
@@ -447,16 +451,32 @@ export default function Trip() {
       </button>
 
       {sheet?.kind === 'expense' && (
-        <ExpenseSheet trip={trip} entry={sheet.entry} defaultPayer={me} onSave={saveEntry(sheet.entry?.id)} onDelete={() => sheet.entry && deleteEntry(sheet.entry.id)} onClose={close} />
+        <ExpenseSheet
+          trip={trip}
+          entry={sheet.entry}
+          defaultPayer={me}
+          onSave={saveEntry(sheet.entry?.id)}
+          onDelete={() => sheet.entry && deleteEntry(sheet.entry.id)}
+          onClose={close}
+        />
       )}
       {sheet?.kind === 'payment' && (
-        <PaymentSheet trip={trip} entry={sheet.entry} preset={sheet.preset} onSave={saveEntry(sheet.entry?.id)} onDelete={() => sheet.entry && deleteEntry(sheet.entry.id)} onClose={close} />
+        <PaymentSheet
+          trip={trip}
+          entry={sheet.entry}
+          preset={sheet.preset}
+          onSave={saveEntry(sheet.entry?.id)}
+          onDelete={() => sheet.entry && deleteEntry(sheet.entry.id)}
+          onClose={close}
+        />
       )}
       {sheet?.kind === 'member' && (
         <MemberSheet
           member={sheet.member}
           used={!!sheet.member && used.has(sheet.member.id)}
-          onSave={(m) => run(() => (sheet.member ? api.updateMember(trip.key, sheet.member.id, m) : api.addMember(trip.key, m)), sheet.member ? 'Saved' : `${m.name} added`)}
+          onSave={(m) =>
+            run(() => (sheet.member ? api.updateMember(trip.key, sheet.member.id, m) : api.addMember(trip.key, m)), sheet.member ? 'Saved' : `${m.name} added`)
+          }
           onRemove={() => {
             const id = sheet.member?.id;
             if (id) void runOrToast(() => api.removeMember(trip.key, id), 'Removed');

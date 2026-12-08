@@ -13,8 +13,7 @@ export interface ShareResult {
 
 /** The parts of an entry that move money. Full `Entry` objects satisfy this. */
 export type LedgerEntry =
-  | { kind: 'payment'; from: MemberId; to: MemberId; amount: Paise }
-  | { kind: 'expense'; paidBy: MemberId; amount: Paise; shares?: Shares };
+  { kind: 'payment'; from: MemberId; to: MemberId; amount: Paise } | { kind: 'expense'; paidBy: MemberId; amount: Paise; shares?: Shares };
 
 interface Weight {
   id: MemberId;
@@ -37,7 +36,9 @@ export function fmt(paise: Paise, currency = 'INR'): string {
 
 /** "1,250.50" -> 125050. Empty -> null. Invalid or negative -> NaN. */
 export function parseMoney(input: string | number | null | undefined): Paise | null {
-  const t = String(input ?? '').replace(/,/g, '').trim();
+  const t = String(input ?? '')
+    .replace(/,/g, '')
+    .trim();
   if (!t) return null;
   const n = Number(t);
   if (!Number.isFinite(n) || n < 0) return NaN;
@@ -82,7 +83,13 @@ export function computeShares(
   if (type === 'equal') {
     const ids = members.filter((m) => include[m.id]).map((m) => m.id);
     if (!ids.length) return { amount, error: 'Pick at least one person to split with' };
-    return { amount, shares: splitAmount(amount, ids.map((id) => ({ id, w: 1 }))) };
+    return {
+      amount,
+      shares: splitAmount(
+        amount,
+        ids.map((id) => ({ id, w: 1 })),
+      ),
+    };
   }
 
   if (type === 'exact') {

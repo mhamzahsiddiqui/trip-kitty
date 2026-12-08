@@ -80,16 +80,16 @@ You can also deploy from the terminal: `npm i -g netlify-cli`, then `netlify log
 
 All routes are under `/api`. `:key` is the trip's secret link key.
 
-| Method | Path | What it does |
-| --- | --- | --- |
-| GET | `/health` | Status, and whether email is configured |
-| POST | `/trips` | Create a trip `{ name, currency, members:[{name, phone, email}] }` |
-| GET | `/trips/:key` | Get a trip with all its expenses and payments |
-| PATCH | `/trips/:key` | Rename the trip or change its currency |
-| DELETE | `/trips/:key` | Delete the trip and all its entries |
-| POST / PATCH / DELETE | `/trips/:key/members[/:id]` | Add, edit or remove a person (only if they have no expenses) |
-| POST / PUT / DELETE | `/trips/:key/entries[/:id]` | Expenses (`kind: "expense"`) and payments (`kind: "payment"`). Amounts are integers in paise. |
-| POST | `/trips/:key/email` | `{ type: "invite" \| "remind", memberId, fromMemberId }` sends an email through Resend |
+| Method                | Path                        | What it does                                                                                  |
+| --------------------- | --------------------------- | --------------------------------------------------------------------------------------------- |
+| GET                   | `/health`                   | Status, and whether email is configured                                                       |
+| POST                  | `/trips`                    | Create a trip `{ name, currency, members:[{name, phone, email}] }`                            |
+| GET                   | `/trips/:key`               | Get a trip with all its expenses and payments                                                 |
+| PATCH                 | `/trips/:key`               | Rename the trip or change its currency                                                        |
+| DELETE                | `/trips/:key`               | Delete the trip and all its entries                                                           |
+| POST / PATCH / DELETE | `/trips/:key/members[/:id]` | Add, edit or remove a person (only if they have no expenses)                                  |
+| POST / PUT / DELETE   | `/trips/:key/entries[/:id]` | Expenses (`kind: "expense"`) and payments (`kind: "payment"`). Amounts are integers in paise. |
+| POST                  | `/trips/:key/email`         | `{ type: "invite" \| "remind", memberId, fromMemberId }` sends an email through Resend        |
 
 ## Security note
 
