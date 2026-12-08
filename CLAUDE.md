@@ -108,12 +108,10 @@ npm run build        # tsc -b && vite build → dist/  (Netlify runs this, so ty
 ## Current status (as of 2026-12-08)
 
 - Netlify deploy works (frontend + function respond).
-- OPEN ISSUE (diagnosed 2026-12-08): prod /api/health returns 503 with the generic "Can't connect … try again"
-  message. The local `.env` MONGODB_URI connects fine (cluster running, credentials valid), and wrong-password /
-  bad-host errors would have produced specific messages, so the cause is almost certainly Atlas Network Access
-  rejecting Netlify's IPs (TLS "SSL alert number 80"), or Netlify's MONGODB_URI differing from `.env`.
-  Fix: Atlas → Network Access → 0.0.0.0/0 must be **Active**; make Netlify's MONGODB_URI match `.env`; redeploy.
-  Branch `fix/db-error-diagnostics` makes /health name this case and logs the raw error to function logs.
+- RESOLVED 2026-12-08: prod DB connection. /api/health returned 503 with the generic "Can't connect" message
+  (Atlas Network Access / Netlify MONGODB_URI). Fixed in Atlas + Netlify settings; /api/health is 200 and a trip
+  was created on production. Branch `fix/db-error-diagnostics` makes /health name the IP-rejection case and logs
+  the raw error to function logs, so a repeat is easy to diagnose.
 - Branch `chore/tooling` (Phase 1) is based on `fix/db-error-diagnostics`: merge the fix PR first.
 - The Atlas DB password was pasted into a chat earlier → Hamzah should rotate it and update `.env` + Netlify.
 - Resend not configured yet (no key, no verified domain).
@@ -128,7 +126,7 @@ npm run build        # tsc -b && vite build → dist/  (Netlify runs this, so ty
 
 ## Roadmap (agreed order) — portfolio goals
 
-0. ✅ git + GitHub + first deploy. ⏳ Fix production DB connection, then test a real trip on a phone; tag v0.1.0.
+0. ✅ git + GitHub + first deploy. ✅ Production DB connection fixed. ⏳ Test a real trip on a phone; tag v0.1.0.
 1. ✅ Branch `chore/tooling` (done 2026-12-08, awaiting PR):
    - TypeScript strict (frontend, server, shared) with shared types (Trip, Member, Entry, Split).
    - ESLint + Prettier; Husky + commitlint (conventional commits).
