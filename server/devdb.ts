@@ -76,9 +76,10 @@ export function createMemoryDb(file?: string): Db {
         for (const [k, v] of Object.entries(u.$push ?? {})) d[k] = [...((d[k] as unknown[] | undefined) ?? []), clone(v)];
         save();
       },
-      replaceOne: async (q: Query, n: Doc) => {
+      replaceOne: async (q: Query, n: Doc, { upsert = false } = {}) => {
         const i = docs().findIndex((x) => matches(x, q));
         if (i >= 0) docs()[i] = clone(n);
+        else if (upsert) docs().push(clone(n));
         save();
       },
       deleteOne: async (q: Query) => {

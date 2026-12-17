@@ -42,6 +42,7 @@ const str = (v: unknown, max: number, field: string, { required = false } = {}) 
   if (s.length > max) throw bad(`${field} is too long (max ${max} characters)`);
   return s;
 };
+const isEntryId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9_-]{12,40}$/.test(id);
 const isDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
 const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const isCurrency = (c: unknown): c is Currency => (CURRENCIES as readonly unknown[]).includes(c);
@@ -319,15 +320,23 @@ export function createApp() {
   );
 
   // Expenses and payments
+  // The app may choose the entry's id. Sending the same id again updates that entry instead of adding a second one,
+  // so a save can safely be retried when its response was lost.
   r.post(
     '/trips/:key/entries',
     wrap(async (req, res) => {
       const db = await getDb();
       const trip = await loadTrip(db, param(req, 'key'));
-      const entry = { _id: newId(), tripId: trip._id, ...buildEntry(bodyOf(req), trip), createdAt: now(), updatedAt: now() } as EntryDoc;
-      await entries(db).insertOne(entry);
+      const body = bodyOf(req);
+      if (body.id !== undefined && !isEntryId(body.id)) throw bad('Invalid id');
+      const _id = body.id ?? newId();
+      const existing = body.id ? await entries(db).findOne({ _id }) : null;
+      if (existing && existing.tripId !== trip._id) throw new HttpError(409, 'That id is already in use');
+      const entry = { _id, tripId: trip._id, ...buildEntry(body, trip), createdAt: existing?.createdAt ?? now(), updatedAt: now() } as EntryDoc;
+      // The trip is part of the filter, so this can never overwrite another trip's entry.
+      await entries(db).replaceOne({ _id, tripId: trip._id }, entry, { upsert: true });
       await trips(db).updateOne({ _id: trip._id }, { $set: { updatedAt: now() } });
-      res.status(201).json({ entry: publicEntry(entry) });
+      res.status(existing ? 200 : 201).json({ entry: publicEntry(entry) });
     }),
   );
 

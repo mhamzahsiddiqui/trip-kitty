@@ -5,7 +5,7 @@ import { setDbForTests } from './db';
 import { createMemoryDb } from './devdb';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Member } from '../shared/types';
+import type { Member, Trip } from '../shared/types';
 
 let server: Server | undefined;
 let base: string;
@@ -115,6 +115,37 @@ test('balances: your side of every trip in one request', async () => {
   expect((await ask(Array.from({ length: 31 }, () => ({ key: goa.key, me: 'x' })))).status).toBe(400);
   // Values that aren't strings must never reach the query as operators.
   expect((await ask([{ key: { $ne: '' }, me: 'x' }])).body.trips).toEqual([]);
+});
+
+test('saving an entry twice with the same id keeps one entry', async () => {
+  const newTrip = async () =>
+    (await call('POST', '/trips', { name: 'Goa', currency: 'INR', members: [{ name: 'Hamzah' }, { name: 'Sara' }] })).body.trip as Trip;
+  const trip = await newTrip();
+  const [h, s] = trip.members.map((m) => m.id) as [string, string];
+  const dinner = { id: 'client-made-id-1', desc: 'Dinner', amount: 50000, paidBy: h, split: { type: 'equal', include: { [h]: true, [s]: true } } };
+
+  const first = await call('POST', `/trips/${trip.key}/entries`, dinner);
+  expect(first.status).toBe(201);
+  expect(first.body.entry.id).toBe('client-made-id-1');
+
+  // Retried after a lost response, with the amount corrected in the meantime.
+  const again = await call('POST', `/trips/${trip.key}/entries`, { ...dinner, amount: 60000 });
+  expect(again.status).toBe(200);
+  expect(again.body.entry.createdAt).toBe(first.body.entry.createdAt);
+  const { entries } = (await call('GET', `/trips/${trip.key}`)).body;
+  expect(entries).toHaveLength(1);
+  expect(entries[0]).toMatchObject({ amount: 60000, shares: { [h]: 30000, [s]: 30000 } });
+
+  // Another trip can't take over or overwrite that entry.
+  const other = await newTrip();
+  const [o] = other.members.map((m) => m.id) as [string];
+  const stolen = await call('POST', `/trips/${other.key}/entries`, { ...dinner, paidBy: o, split: { type: 'equal', include: { [o]: true } } });
+  expect(stolen.status).toBe(409);
+  expect((await call('GET', `/trips/${trip.key}`)).body.entries[0].desc).toBe('Dinner');
+
+  for (const id of ['short', { $ne: '' }, 'has spaces in it', '']) {
+    expect((await call('POST', `/trips/${trip.key}/entries`, { ...dinner, id })).status).toBe(400);
+  }
 });
 
 test('describeDbError explains common Atlas failures', () => {
