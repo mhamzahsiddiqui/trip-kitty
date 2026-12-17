@@ -8,36 +8,32 @@ import type { MemberId, Payment, PaymentInput, Transfer, Trip } from '../../shar
 interface Props {
   trip: Trip;
   entry?: Payment | undefined;
+  /** What was typed in an earlier save that failed. */
+  draft?: PaymentInput | undefined;
   /** Pre-fills a suggested settle-up payment. */
   preset?: Transfer | undefined;
-  /** Resolves to an error message, or null when saved. */
-  onSave: (payment: PaymentInput) => Promise<string | null>;
+  onSave: (payment: PaymentInput) => void;
   onDelete: () => void;
   onClose: () => void;
 }
 
-export default function PaymentSheet({ trip, entry, preset, onSave, onDelete, onClose }: Props) {
+export default function PaymentSheet({ trip, entry, draft, preset, onSave, onDelete, onClose }: Props) {
   const ms = trip.members;
-  const start = entry ?? preset ?? { from: ms[0]?.id ?? '', to: ms[1]?.id ?? '', amount: 0 };
+  const saved = draft ?? entry;
+  const start = saved ?? preset ?? { from: ms[0]?.id ?? '', to: ms[1]?.id ?? '', amount: 0 };
   const [from, setFrom] = useState<MemberId>(start.from);
   const [to, setTo] = useState<MemberId>(start.to);
   const [amountStr, setAmountStr] = useState(start.amount ? String(start.amount / 100) : '');
-  const [date, setDate] = useState(entry?.date || today());
-  const [note, setNote] = useState(entry?.note || '');
+  const [date, setDate] = useState(saved?.date || today());
+  const [note, setNote] = useState(saved?.note || '');
   const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
     const amount = parseMoney(amountStr);
     if (from === to) return setError('Pick two different people.');
     if (!amount || Number.isNaN(amount)) return setError('Enter the amount paid.');
-    setSaving(true);
-    const err = await onSave({ kind: 'payment', from, to, amount, date, note });
-    if (err) {
-      setError(err);
-      setSaving(false);
-    }
+    onSave({ kind: 'payment', from, to, amount, date, note: note.trim() });
   }
 
   const select = (value: MemberId, set: (id: MemberId) => void) => (
@@ -84,7 +80,7 @@ export default function PaymentSheet({ trip, entry, preset, onSave, onDelete, on
           <button type="button" className="btn ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn primary" disabled={saving}>
+          <button type="submit" className="btn primary">
             Save payment
           </button>
         </div>

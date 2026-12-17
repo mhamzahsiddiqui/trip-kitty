@@ -19,7 +19,7 @@ const trip: Trip = {
 };
 
 function setup(props: Partial<Parameters<typeof ExpenseSheet>[0]> = {}) {
-  const onSave = vi.fn<(e: ExpenseInput) => Promise<string | null>>().mockResolvedValue(null);
+  const onSave = vi.fn<(e: ExpenseInput) => void>();
   const onDelete = vi.fn();
   const onClose = vi.fn();
   render(<ExpenseSheet trip={trip} defaultPayer="b" onSave={onSave} onDelete={onDelete} onClose={onClose} {...props} />);
@@ -96,15 +96,20 @@ describe('ExpenseSheet', () => {
     });
   });
 
-  test('shows the server error and lets the user try again', async () => {
-    const { user, onSave } = setup();
-    onSave.mockResolvedValueOnce('Trip not found. Check the link.');
-    await user.type(screen.getByLabelText('What was it for?'), 'Snacks');
-    await user.type(screen.getByLabelText(/Amount/), '90');
+  test('starts from what was typed when trying a failed save again', async () => {
+    const draft: ExpenseInput = {
+      kind: 'expense',
+      desc: 'Snacks',
+      amount: 9050,
+      paidBy: 'c',
+      date: '2026-12-20',
+      split: { type: 'equal', include: { a: true, c: true }, vals: {} },
+    };
+    const { user, onSave } = setup({ draft });
+    expect(screen.getByRole('dialog', { name: 'Add expense' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
     await user.click(save());
-
-    expect(await screen.findByText('Trip not found. Check the link.')).toBeInTheDocument();
-    expect(save()).toBeEnabled();
+    expect(onSave).toHaveBeenCalledWith(draft);
   });
 
   test('edits an existing expense and needs two taps to delete it', async () => {

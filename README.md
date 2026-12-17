@@ -23,6 +23,7 @@ Split trip expenses with friends. There's no limit on how many expenses you can 
   - An automatic email through Resend, with limits so your free quota isn't burned: one invite per person every 10 minutes, one reminder per person per hour, and 25 emails per trip per day.
   - WhatsApp, SMS and email-app links with the message filled in. These are free, and you tap send.
 - "Which one is you?" picker, stored on each device, so you see "You owe ₹X" at a glance.
+- Changes to expenses, payments and details show instantly and are saved in the background. If a save fails it is undone, and **Try again** brings back what you typed ([how it works](#how-instant-saving-works)).
 - The page refreshes every 20 seconds so everyone sees each other's changes.
 
 ## Project layout
@@ -60,6 +61,17 @@ That isn't always the fewest possible. For example, A, B and C are owed ₹600, 
 The shorter plan exists because E owes exactly what A is owed. Finding such matches in general is NP-hard: it means searching for groups of people whose balances cancel out. The greedy method is simple and fast, and for a group of friends the occasional extra payment is a fair price.
 
 Property-based tests ([`shared/money.property.test.ts`](shared/money.property.test.ts)) check these rules against randomly generated trips: the plan clears every balance exactly, stays within n−1 payments, never asks anyone to pay themselves, and only uses whole paise.
+
+## How instant saving works
+
+The trip page never edits its copy of the server's data while a save is under way. What you see is the last data from the server **plus** the changes still being saved, applied in order ([`src/lib/changes.ts`](src/lib/changes.ts)). That makes the awkward cases simple:
+
+- **A save fails:** that change stops being applied, so there is no saved "before" state to restore, and other changes made around the same time aren't affected.
+- **A refresh arrives during a save:** the pending change is applied on top of the new data, so it is neither lost nor shown twice.
+- **Two quick edits:** saves for a trip are sent one at a time, in order.
+- **A save works but its reply is lost:** the app chooses each expense's ID, so trying again updates the same expense instead of adding a second one.
+
+Loading, polling and retries are handled by TanStack Query. Creating or deleting a trip, and adding or removing a person, still wait for the server.
 
 ## 1. Set up MongoDB Atlas (free)
 

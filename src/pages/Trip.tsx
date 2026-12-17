@@ -2,13 +2,16 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useTrip } from '../hooks/useTrip';
+import { useTripChanges } from '../hooks/useTripChanges';
 import { useMe } from '../hooks/useMe';
+import { isUnsaved, newEntryId, unresolved, type TrackedChange } from '../lib/changes';
 import { expenseCount, involvedMemberIds, memberName } from '../lib/trip';
 import { inviteMessage, reminderMessage, settleSummaryMessage, shareLinkMessage } from '../lib/messages';
 import { useToast } from '../components/toast-context';
 import MeBar from '../components/trip/MeBar';
 import TripSummary from '../components/trip/TripSummary';
 import ExpensesTab from '../components/trip/ExpensesTab';
+import FailedChanges from '../components/trip/FailedChanges';
 import BalancesTab from '../components/trip/BalancesTab';
 import PeopleTab from '../components/trip/PeopleTab';
 import ExpenseSheet from '../components/ExpenseSheet';
@@ -17,7 +20,20 @@ import MemberSheet from '../components/MemberSheet';
 import TripSettingsSheet from '../components/TripSettingsSheet';
 import MessageSheet, { type MessageSheetProps } from '../components/MessageSheet';
 import DeleteTripSheet from '../components/DeleteTripSheet';
-import type { EmailType, EntryInput, Expense, Member, MemberId, Payment, Transfer } from '../../shared/types';
+import type {
+  EmailType,
+  Entry,
+  EntryInput,
+  Expense,
+  ExpenseInput,
+  Member,
+  MemberId,
+  MemberInput,
+  Payment,
+  PaymentInput,
+  Transfer,
+  Trip as TripType,
+} from '../../shared/types';
 
 const TABS = [
   ['expenses', 'Expenses'],
@@ -32,10 +48,11 @@ type MessageSheetState = Omit<MessageSheetProps, 'trip' | 'sentAt' | 'onEditPers
   sentAtField?: 'invitedAt' | 'remindedAt';
 };
 type SheetState =
-  | { kind: 'expense'; entry?: Expense }
-  | { kind: 'payment'; entry?: Payment; preset?: Transfer }
-  | { kind: 'member'; member?: Member | undefined }
-  | { kind: 'settings' }
+  // `id` and `draft` are set when trying a failed save again.
+  | { kind: 'expense'; entry?: Expense | undefined; id?: string; draft?: ExpenseInput }
+  | { kind: 'payment'; entry?: Payment | undefined; id?: string; draft?: PaymentInput; preset?: Transfer }
+  | { kind: 'member'; member?: Member | undefined; draft?: MemberInput }
+  | { kind: 'settings'; draft?: Pick<TripType, 'name' | 'currency'> }
   | { kind: 'delete' }
   | ({ kind: 'message' } & MessageSheetState);
 
@@ -43,7 +60,8 @@ export default function Trip() {
   const tripKey = useParams().tripKey ?? '';
   const nav = useNavigate();
   const toast = useToast();
-  const { view, error, reload, replaceTrip } = useTrip(tripKey);
+  const { changes, submit, discard } = useTripChanges(tripKey);
+  const { view, error, reload, replaceTrip } = useTrip(tripKey, changes);
   const [me, chooseMe] = useMe(tripKey);
   const [tab, setTab] = useState<Tab>('expenses');
   const [sheet, setSheet] = useState<SheetState | null>(null);
@@ -70,29 +88,61 @@ export default function Trip() {
   const link = `${window.location.origin}/t/${trip.key}`;
   const close = () => setSheet(null);
 
-  // Every write resolves to an error message, or null on success.
-  const run = async (fn: () => Promise<unknown>, okMsg: string): Promise<string | null> => {
+  // These show at once and are saved in the background (see lib/changes.ts).
+  const saveEntry = (entry: Entry | undefined, retriedId?: string) => (input: EntryInput) => {
+    const id = entry?.id ?? retriedId ?? newEntryId();
+    submit({ type: 'saveEntry', id, isNew: !entry || isUnsaved(changes, id), input, at: Date.now() });
+    close();
+  };
+  const deleteEntry = (entry: Entry | undefined) => () => {
+    if (entry) submit({ type: 'deleteEntry', entry });
+    close();
+  };
+  const failed = unresolved(changes);
+  const savingIds = new Set(changes.flatMap(({ status, change }) => (status === 'pending' && change.type === 'saveEntry' ? [change.id] : [])));
+  const retry = ({ mutationId, change }: TrackedChange) => {
+    switch (change.type) {
+      case 'saveEntry': {
+        const { id, input } = change;
+        const entry = entries.find((e) => e.id === id);
+        if (input.kind === 'payment') setSheet({ kind: 'payment', id, draft: input, entry: entry?.kind === 'payment' ? entry : undefined });
+        else setSheet({ kind: 'expense', id, draft: input, entry: entry?.kind === 'expense' ? entry : undefined });
+        break;
+      }
+      case 'updateMember':
+        setSheet({ kind: 'member', member: memberOf(change.id), draft: change.input });
+        break;
+      case 'updateTrip':
+        setSheet({ kind: 'settings', draft: change.input });
+        break;
+      case 'deleteEntry':
+        discard(mutationId);
+        submit(change);
+    }
+  };
+
+  // Adding or removing a person waits for the server, which gives them an id and checks they have no expenses.
+  const runForTrip = async (fn: () => Promise<{ trip: TripType }>, okMsg: string): Promise<string | null> => {
     try {
-      await fn();
+      await replaceTrip((await fn()).trip);
       toast(okMsg);
       close();
-      await reload();
+      void reload();
       return null;
     } catch (e) {
       return errorMessage(e);
     }
   };
-  const runOrToast = async (fn: () => Promise<unknown>, okMsg: string) => {
-    const err = await run(fn, okMsg);
-    if (err) toast(err);
-    return !err;
+  const saveMember = (member: Member | undefined) => async (input: MemberInput) => {
+    if (!member) return runForTrip(() => api.addMember(trip.key, input), `${input.name} added`);
+    submit({ type: 'updateMember', id: member.id, input });
+    close();
+    return null;
   };
-  const saveEntry = (id: string | undefined) => (body: EntryInput) =>
-    run(
-      () => (id ? api.updateEntry(trip.key, id, body) : api.addEntry(trip.key, body)),
-      body.kind === 'payment' ? 'Payment recorded' : id ? 'Expense updated' : 'Expense added',
-    );
-  const deleteEntry = (id: string) => runOrToast(() => api.deleteEntry(trip.key, id), 'Deleted');
+  const removeMember = async (id: MemberId) => {
+    const err = await runForTrip(() => api.removeMember(trip.key, id), 'Removed');
+    if (err) toast(err);
+  };
 
   const autoEmail = (type: EmailType, memberId: MemberId) => async () => {
     try {
@@ -158,6 +208,8 @@ export default function Trip() {
 
   return (
     <>
+      <FailedChanges failed={failed} onRetry={retry} onDiscard={(f) => discard(f.mutationId)} />
+
       <MeBar members={trip.members} me={me} net={totals.net} currency={trip.currency} onChoose={chooseMe} />
 
       <TripSummary
@@ -183,6 +235,7 @@ export default function Trip() {
           trip={trip}
           entries={entries}
           me={me}
+          savingIds={savingIds}
           onOpen={(entry) => setSheet(entry.kind === 'payment' ? { kind: 'payment', entry } : { kind: 'expense', entry })}
           onAddExpense={() => setSheet({ kind: 'expense' })}
         />
@@ -219,9 +272,10 @@ export default function Trip() {
         <ExpenseSheet
           trip={trip}
           entry={sheet.entry}
+          draft={sheet.draft}
           defaultPayer={me}
-          onSave={saveEntry(sheet.entry?.id)}
-          onDelete={() => sheet.entry && deleteEntry(sheet.entry.id)}
+          onSave={saveEntry(sheet.entry, sheet.id)}
+          onDelete={deleteEntry(sheet.entry)}
           onClose={close}
         />
       )}
@@ -229,9 +283,10 @@ export default function Trip() {
         <PaymentSheet
           trip={trip}
           entry={sheet.entry}
+          draft={sheet.draft}
           preset={sheet.preset}
-          onSave={saveEntry(sheet.entry?.id)}
-          onDelete={() => sheet.entry && deleteEntry(sheet.entry.id)}
+          onSave={saveEntry(sheet.entry, sheet.id)}
+          onDelete={deleteEntry(sheet.entry)}
           onClose={close}
         />
       )}
@@ -239,17 +294,25 @@ export default function Trip() {
         <MemberSheet
           member={sheet.member}
           used={!!sheet.member && involvedMemberIds(entries).has(sheet.member.id)}
-          onSave={(m) =>
-            run(() => (sheet.member ? api.updateMember(trip.key, sheet.member.id, m) : api.addMember(trip.key, m)), sheet.member ? 'Saved' : `${m.name} added`)
-          }
+          draft={sheet.draft}
+          onSave={saveMember(sheet.member)}
           onRemove={() => {
-            const id = sheet.member?.id;
-            if (id) void runOrToast(() => api.removeMember(trip.key, id), 'Removed');
+            if (sheet.member) void removeMember(sheet.member.id);
           }}
           onClose={close}
         />
       )}
-      {sheet?.kind === 'settings' && <TripSettingsSheet trip={trip} onSave={(p) => runOrToast(() => api.updateTrip(trip.key, p), 'Saved')} onClose={close} />}
+      {sheet?.kind === 'settings' && (
+        <TripSettingsSheet
+          trip={trip}
+          draft={sheet.draft}
+          onSave={(input) => {
+            submit({ type: 'updateTrip', input });
+            close();
+          }}
+          onClose={close}
+        />
+      )}
       {sheet?.kind === 'delete' && <DeleteTripSheet trip={trip} expenseCount={expenseCount(entries)} onDeleted={() => nav('/')} onClose={close} />}
       {sheet?.kind === 'message' && (
         <MessageSheet

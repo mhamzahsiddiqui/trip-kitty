@@ -5,6 +5,8 @@ import type { Member, MemberInput } from '../../shared/types';
 
 interface Props {
   member?: Member | undefined;
+  /** What was typed in an earlier save that failed. */
+  draft?: MemberInput | undefined;
   /** The person has expenses or payments, so can't be removed. */
   used?: boolean;
   /** Resolves to an error message, or null when saved. */
@@ -13,8 +15,9 @@ interface Props {
   onClose: () => void;
 }
 
-export default function MemberSheet({ member, used, onSave, onRemove, onClose }: Props) {
-  const [form, setForm] = useState<MemberInput>({ name: member?.name || '', phone: member?.phone || '', email: member?.email || '' });
+export default function MemberSheet({ member, draft, used, onSave, onRemove, onClose }: Props) {
+  const start = draft ?? member;
+  const [form, setForm] = useState<MemberInput>({ name: start?.name || '', phone: start?.phone || '', email: start?.email || '' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (k: keyof MemberInput) => (e: ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
