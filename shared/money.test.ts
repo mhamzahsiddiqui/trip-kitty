@@ -30,6 +30,11 @@ test('shares split is proportional', () => {
   expect(r.shares).toEqual({ a: 6000, b: 3000 });
 });
 
+test('rejects share values too large to calculate with', () => {
+  const r = computeShares({ amount: 10000, split: { type: 'shares', vals: { a: '1e308', b: '1' } } }, ms);
+  expect(r).toEqual({ amount: 10000, error: 'Check the value for Aman' });
+});
+
 test('balances and settle-up', () => {
   const entries: LedgerEntry[] = [
     { kind: 'expense', amount: 30000, paidBy: 'a', shares: { a: 10000, b: 10000, c: 10000 } },

@@ -5,6 +5,9 @@ import type { Member, MemberId, Paise, Shares, Split, Transfer } from './types';
 export const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'THB', 'SGD', 'MYR', 'IDR', 'LKR', 'NPR', 'VND', 'JPY', 'AUD'] as const;
 export const SPLIT_TYPES = ['equal', 'exact', 'percent', 'shares'] as const;
 
+/** Largest percentage or share value accepted. Far beyond real use, but stops `amount * value` overflowing. */
+const MAX_WEIGHT = 1e9;
+
 export interface ShareResult {
   amount?: Paise;
   shares?: Shares;
@@ -116,7 +119,7 @@ export function computeShares(
     const t = String(vals[m.id] ?? '').trim();
     if (!t) continue;
     const n = Number(t);
-    if (!Number.isFinite(n) || n < 0) return { amount, error: `Check the value for ${m.name}` };
+    if (!Number.isFinite(n) || n < 0 || n > MAX_WEIGHT) return { amount, error: `Check the value for ${m.name}` };
     if (n > 0) {
       weights.push({ id: m.id, w: n });
       total += n;
