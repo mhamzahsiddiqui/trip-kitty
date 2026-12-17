@@ -177,7 +177,10 @@ export function balances(members: readonly Pick<Member, 'id'>[], entries: readon
   return { net, share, paid, total };
 }
 
-/** Fewest-payments settle-up: biggest debtor pays biggest creditor, repeat. */
+/**
+ * Settle-up plan: sort debtors and creditors largest first, then pay down the two lists in order.
+ * At most n−1 payments for n people, but not always the fewest possible: finding that minimum is NP-hard.
+ */
 export function settlePlan(net: Record<MemberId, Paise>): Transfer[] {
   const cred: Weight[] = [];
   const debt: Weight[] = [];

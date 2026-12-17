@@ -9,14 +9,14 @@ Split trip expenses with friends. There's no limit on how many expenses you can 
 - **Backend:** Node.js + Express (`server/`), deployed as a Netlify Function (`netlify/functions/api.ts`)
 - **Database:** MongoDB Atlas, free M0 cluster
 - **Email:** Resend, free tier, for invites and payment reminders
-- **Quality:** Vitest + React Testing Library, ESLint (typescript-eslint strict, type-checked) + Prettier, Husky + commitlint (Conventional Commits), GitHub Actions CI on every PR
+- **Quality:** Vitest + React Testing Library, fast-check property tests, ESLint (typescript-eslint strict, type-checked) + Prettier, Husky + commitlint (Conventional Commits), GitHub Actions CI on every PR
 - **Shared maths:** `shared/money.ts` holds the split, balance and settle-up logic. The browser and the server both use it, and the server always recalculates shares itself.
 
 ## Features
 
 - Trips with people. Each person can have a mobile number and email (both optional).
 - Expenses split equally, by exact amounts, by percentages or by shares.
-- Balances, and a "fewest payments" settle-up plan.
+- Balances, and a short settle-up plan: at most n−1 payments for n people ([how it works](#how-settle-up-works)).
 - **Mark as paid** to record settle-up payments.
 - **Invite** and **Remind** buttons:
   - An automatic email through Resend, with limits so your free quota isn't burned: one invite per person every 10 minutes, one reminder per person per hour, and 25 emails per trip per day.
@@ -44,6 +44,21 @@ trip-kitty/
 ├─ .github/workflows/ci.yml        Lint, format, type-check, test, build on every PR
 └─ netlify.toml                    Build settings + /api and SPA redirects
 ```
+
+## How settle-up works
+
+Each person's balance is what they paid minus their share. To settle up, the people who owe and the people who are owed are each sorted from largest to smallest. The first person who owes pays the first person who is owed as much as possible, and whoever reaches zero makes way for the next in their list, until everyone is at zero. Every payment settles at least one person completely and the last one settles two, so **n people never need more than n−1 payments**.
+
+That isn't always the fewest possible. For example, A, B and C are owed ₹600, ₹400 and ₹300, while D owes ₹700 and E owes ₹600:
+
+|                 | Payments                               | Count |
+| --------------- | -------------------------------------- | ----- |
+| Trip Kitty      | D→A ₹600, D→B ₹100, E→B ₹300, E→C ₹300 | 4     |
+| Fewest possible | E→A ₹600, D→B ₹400, D→C ₹300           | 3     |
+
+The shorter plan exists because E owes exactly what A is owed. Finding such matches in general is NP-hard: it means searching for groups of people whose balances cancel out. The greedy method is simple and fast, and for a group of friends the occasional extra payment is a fair price.
+
+Property-based tests ([`shared/money.property.test.ts`](shared/money.property.test.ts)) check these rules against randomly generated trips: the plan clears every balance exactly, stays within n−1 payments, never asks anyone to pay themselves, and only uses whole paise.
 
 ## 1. Set up MongoDB Atlas (free)
 

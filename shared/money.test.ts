@@ -51,6 +51,25 @@ test('balances and settle-up', () => {
   expect(settlePlan(after.net)).toEqual([{ from: 'b', to: 'a', amount: 4000 }]);
 });
 
+test('settle-up is not always the fewest payments (documented trade-off)', () => {
+  const net = { a: 60000, b: 40000, c: 30000, d: -70000, e: -60000 };
+  expect(settlePlan(net)).toEqual([
+    { from: 'd', to: 'a', amount: 60000 },
+    { from: 'd', to: 'b', amount: 10000 },
+    { from: 'e', to: 'b', amount: 30000 },
+    { from: 'e', to: 'c', amount: 30000 },
+  ]);
+
+  // Three also settle it, because e owes exactly what a is due. Two can't: they would involve at most four of the five people.
+  const fewer: LedgerEntry[] = [
+    { kind: 'payment', from: 'e', to: 'a', amount: 60000 },
+    { kind: 'payment', from: 'd', to: 'b', amount: 40000 },
+    { kind: 'payment', from: 'd', to: 'c', amount: 30000 },
+  ];
+  const paid = balances([], fewer).net;
+  expect(Object.entries(net).map(([id, v]) => v + (paid[id] ?? 0))).toEqual([0, 0, 0, 0, 0]);
+});
+
 test('helpers', () => {
   expect(parseMoney('1,250.50')).toBe(125050);
   expect(parseMoney('')).toBeNull();
