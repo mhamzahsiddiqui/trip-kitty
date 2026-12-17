@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, ApiError, errorMessage } from '../api';
+import { useCallback, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, ApiError } from '../api';
 import { balances, settlePlan, type Balances } from '../../shared/money';
 import { forgetTrip, rememberTrip } from '../lib/local';
+import { BALANCES_KEY, tripQueryKey } from '../lib/query';
 import type { Entry, Transfer, Trip, TripWithEntries } from '../../shared/types';
 
 const POLL_MS = 20_000;
@@ -14,49 +16,40 @@ export interface TripView {
   plan: Transfer[];
 }
 
+async function fetchTrip(tripKey: string) {
+  try {
+    const data = await api.getTrip(tripKey);
+    rememberTrip(data.trip);
+    return data;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) forgetTrip(tripKey);
+    throw e;
+  }
+}
+
 /** Loads a trip, then keeps it in sync with friends' changes by polling while the tab is visible. */
 export function useTrip(tripKey: string) {
-  const [data, setData] = useState<TripWithEntries | null>(null);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+  const { data, error, refetch } = useQuery({ queryKey: tripQueryKey(tripKey), queryFn: () => fetchTrip(tripKey), refetchInterval: POLL_MS });
 
-  // State is only set once the request settles, never synchronously inside the effect below.
-  const reload = useCallback(
-    () =>
-      api.getTrip(tripKey).then(
-        (d) => {
-          setData(d);
-          setError('');
-          rememberTrip(d.trip);
-        },
-        (e: unknown) => {
-          if (e instanceof ApiError && e.status === 404) forgetTrip(tripKey);
-          setError(errorMessage(e));
-        },
-      ),
-    [tripKey],
-  );
-
-  useEffect(() => {
-    void reload();
-    const tick = () => {
-      if (document.visibilityState === 'visible') void reload();
-    };
-    const t = setInterval(tick, POLL_MS);
-    window.addEventListener('focus', tick);
-    return () => {
-      clearInterval(t);
-      window.removeEventListener('focus', tick);
-    };
-  }, [reload]);
-
+  // A failed refresh keeps showing what was loaded before, unless the trip is gone.
+  const gone = error instanceof ApiError && error.status === 404;
   const view = useMemo<TripView | null>(() => {
-    if (!data) return null;
+    if (!data || gone) return null;
     const totals = balances(data.trip.members, data.entries);
     return { ...data, totals, plan: settlePlan(totals.net) };
-  }, [data]);
+  }, [data, gone]);
 
-  /** Swap in a trip returned by a write (e.g. after sending an email) without refetching. */
-  const replaceTrip = useCallback((trip: Trip) => setData((d) => d && { ...d, trip }), []);
+  /** Swap in a trip returned by a write. */
+  const replaceTrip = useCallback(
+    async (trip: Trip) => {
+      const queryKey = tripQueryKey(tripKey);
+      await queryClient.cancelQueries({ queryKey }); // a refresh already under way would bring back the old trip
+      queryClient.setQueryData<TripWithEntries>(queryKey, (d) => d && { ...d, trip });
+    },
+    [queryClient, tripKey],
+  );
+  const reload = useCallback(() => Promise.all([refetch(), queryClient.invalidateQueries({ queryKey: BALANCES_KEY })]), [queryClient, refetch]);
 
-  return { view, error, reload, replaceTrip };
+  return { view, error: error?.message ?? '', reload, replaceTrip };
 }

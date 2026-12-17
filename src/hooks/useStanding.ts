@@ -1,41 +1,44 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
 import { cacheBalances, cachedBalances, getMe, type RecentTrip } from '../lib/local';
+import { BALANCES_KEY } from '../lib/query';
 import { standingAcross } from '../lib/standing';
-import type { TripBalance } from '../../shared/types';
+import type { BalanceQuery } from '../../shared/types';
 
 /** Cached balances, unless one is missing for a trip that counts: totals that leave a trip out would be wrong. */
-function completeCache(trips: readonly RecentTrip[]) {
+function completeCache(asked: readonly BalanceQuery[]) {
   const cached = cachedBalances();
-  return cached && trips.every((t) => !getMe(t.key) || cached.some((b) => b.key === t.key)) ? cached : null;
+  return cached && asked.every(({ key }) => cached.some((b) => b.key === key)) ? cached : undefined;
+}
+
+async function fetchBalances(asked: BalanceQuery[]) {
+  const { trips } = await api.getBalances(asked);
+  cacheBalances(trips);
+  return trips;
 }
 
 /** Where you stand across the trips on this device. Shows the last known amounts at once, then refreshes them. */
 export function useStanding(trips: readonly RecentTrip[]) {
-  const [balances, setBalances] = useState<TripBalance[] | null>(() => completeCache(trips));
-  const [failed, setFailed] = useState(false);
-
-  const refresh = useCallback(() => {
-    const asked = trips.flatMap(({ key }) => {
-      const me = getMe(key);
-      return me ? [{ key, me }] : [];
-    });
-    if (!asked.length) return;
-    api.getBalances(asked).then(
-      (res) => {
-        setBalances(res.trips);
-        setFailed(false);
-        cacheBalances(res.trips);
-      },
-      () => setFailed(true),
-    );
-  }, [trips]);
-
-  useEffect(() => {
-    refresh();
-    window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
-  }, [refresh]);
+  const asked = useMemo(
+    () =>
+      trips.flatMap(({ key }) => {
+        const me = getMe(key);
+        return me ? [{ key, me }] : [];
+      }),
+    [trips],
+  );
+  const {
+    data: balances,
+    isError: failed,
+    refetch,
+  } = useQuery({
+    queryKey: [...BALANCES_KEY, asked],
+    queryFn: () => fetchBalances(asked),
+    enabled: asked.length > 0,
+    initialData: () => completeCache(asked),
+    initialDataUpdatedAt: 0, // from an earlier visit, so always refresh it
+  });
 
   return useMemo(() => {
     const known = new Map(balances?.map((b) => [b.key, b]));
@@ -43,12 +46,12 @@ export function useStanding(trips: readonly RecentTrip[]) {
     const counted = trips.filter((t) => !needsMe.includes(t));
     return {
       /** Null until there is something to show. */
-      standing: balances && standingAcross(counted.flatMap((t) => known.get(t.key) ?? [])),
+      standing: balances ? standingAcross(counted.flatMap((t) => known.get(t.key) ?? [])) : null,
       hasCounted: counted.length > 0,
       /** Trips left out because this device doesn't know which member you are. */
       needsMe,
       failed,
-      refresh,
+      refresh: () => void refetch(),
     };
-  }, [balances, failed, refresh, trips]);
+  }, [balances, failed, refetch, trips]);
 }

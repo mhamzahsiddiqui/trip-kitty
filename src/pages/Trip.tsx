@@ -97,7 +97,7 @@ export default function Trip() {
   const autoEmail = (type: EmailType, memberId: MemberId) => async () => {
     try {
       const res = await api.sendEmail(trip.key, { type, memberId, fromMemberId: me });
-      replaceTrip(res.trip);
+      await replaceTrip(res.trip);
       toast(`Email sent to ${nameOf(memberId)}`);
     } catch (e) {
       toast(errorMessage(e));
