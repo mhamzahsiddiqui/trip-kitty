@@ -3,27 +3,29 @@ import Sheet from './Sheet';
 import { CURRENCIES } from '../../shared/money';
 import type { Currency, Trip } from '../../shared/types';
 
+interface TripDetails {
+  name: string;
+  currency: Currency;
+}
 interface Props {
   trip: Trip;
-  /** Resolves to true when saved. */
-  onSave: (patch: { name: string; currency: Currency }) => Promise<boolean>;
+  /** What was typed in an earlier save that failed. */
+  draft?: TripDetails | undefined;
+  onSave: (details: TripDetails) => void;
   onClose: () => void;
 }
 
-export default function TripSettingsSheet({ trip, onSave, onClose }: Props) {
-  const [name, setName] = useState(trip.name);
-  const [currency, setCurrency] = useState(trip.currency);
-  const [saving, setSaving] = useState(false);
+export default function TripSettingsSheet({ trip, draft, onSave, onClose }: Props) {
+  const [name, setName] = useState(draft?.name ?? trip.name);
+  const [currency, setCurrency] = useState(draft?.currency ?? trip.currency);
   return (
     <Sheet title="Trip details" onClose={onClose}>
       <form
         className="form"
         noValidate
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          if (!name.trim()) return;
-          setSaving(true);
-          if (!(await onSave({ name, currency }))) setSaving(false);
+          if (name.trim()) onSave({ name: name.trim(), currency });
         }}
       >
         <label className="field">
@@ -44,7 +46,7 @@ export default function TripSettingsSheet({ trip, onSave, onClose }: Props) {
           <button type="button" className="btn ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn primary" disabled={saving}>
+          <button type="submit" className="btn primary">
             Save
           </button>
         </div>

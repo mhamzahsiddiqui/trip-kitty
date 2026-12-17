@@ -15,26 +15,26 @@ const SPLITS: [SplitType, string][] = [
 interface Props {
   trip: Trip;
   entry?: Expense | undefined;
+  /** What was typed in an earlier save that failed. */
+  draft?: ExpenseInput | undefined;
   defaultPayer?: MemberId | null;
-  /** Resolves to an error message, or null when saved. */
-  onSave: (expense: ExpenseInput) => Promise<string | null>;
+  onSave: (expense: ExpenseInput) => void;
   onDelete: () => void;
   onClose: () => void;
 }
 
-export default function ExpenseSheet({ trip, entry, defaultPayer, onSave, onDelete, onClose }: Props) {
+export default function ExpenseSheet({ trip, entry, draft, defaultPayer, onSave, onDelete, onClose }: Props) {
   const ms = trip.members;
-  const [desc, setDesc] = useState(entry?.desc || '');
-  const [amountStr, setAmountStr] = useState(entry ? String(entry.amount / 100) : '');
-  const [date, setDate] = useState(entry?.date || today());
-  const [paidBy, setPaidBy] = useState<MemberId>(entry?.paidBy || defaultPayer || ms[0]?.id || '');
-  const [type, setType] = useState<SplitType>(entry?.split.type ?? 'equal');
+  const start = draft ?? entry;
+  const [desc, setDesc] = useState(start?.desc || '');
+  const [amountStr, setAmountStr] = useState(start ? String(start.amount / 100) : '');
+  const [date, setDate] = useState(start?.date || today());
+  const [paidBy, setPaidBy] = useState<MemberId>(start?.paidBy || defaultPayer || ms[0]?.id || '');
+  const [type, setType] = useState<SplitType>(start?.split.type ?? 'equal');
   const [include, setInclude] = useState<Split['include']>(
-    entry?.split.include ?? Object.fromEntries((entry ? Object.keys(entry.shares) : ms.map((m) => m.id)).map((id) => [id, true])),
+    start?.split.include ?? Object.fromEntries((entry ? Object.keys(entry.shares) : ms.map((m) => m.id)).map((id) => [id, true])),
   );
-  const [vals, setVals] = useState<Split['vals']>(entry?.split.vals ?? {});
-  const [saving, setSaving] = useState(false);
-  const [serverError, setServerError] = useState('');
+  const [vals, setVals] = useState<Split['vals']>(start?.split.vals ?? {});
 
   const amount = parseMoney(amountStr);
   const result = useMemo<ShareResult>(() => {
@@ -48,15 +48,10 @@ export default function ExpenseSheet({ trip, entry, defaultPayer, onSave, onDele
   const shareOf = (id: MemberId) => result.shares?.[id] ?? 0;
   const unit = type === 'exact' ? (trip.currency === 'INR' ? '₹' : '') : type === 'percent' ? '%' : '×';
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
     if (error || amount === null) return;
-    setSaving(true);
-    const err = await onSave({ kind: 'expense', desc, amount, paidBy, date, split: { type, include, vals } });
-    if (err) {
-      setServerError(err);
-      setSaving(false);
-    }
+    onSave({ kind: 'expense', desc: desc.trim(), amount, paidBy, date, split: { type, include, vals } });
   }
 
   return (
@@ -124,8 +119,8 @@ export default function ExpenseSheet({ trip, entry, defaultPayer, onSave, onDele
             ),
           )}
         </div>
-        <p className={`status ${error || serverError ? 'bad' : 'good'}`}>
-          {serverError || error || `${fmt(result.amount ?? 0, trip.currency)} split between ${count} ${count === 1 ? 'person' : 'people'}`}
+        <p className={`status ${error ? 'bad' : 'good'}`}>
+          {error || `${fmt(result.amount ?? 0, trip.currency)} split between ${count} ${count === 1 ? 'person' : 'people'}`}
         </p>
         <div className="sheet-actions">
           {entry && <ConfirmButton onConfirm={onDelete}>Delete</ConfirmButton>}
@@ -133,8 +128,8 @@ export default function ExpenseSheet({ trip, entry, defaultPayer, onSave, onDele
           <button type="button" className="btn ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn primary" disabled={!!error || saving}>
-            {saving ? 'Saving…' : 'Save'}
+          <button type="submit" className="btn primary" disabled={!!error}>
+            Save
           </button>
         </div>
       </form>

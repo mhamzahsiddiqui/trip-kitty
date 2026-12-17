@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Sheet from './Sheet';
 import { api, ApiError, errorMessage } from '../api';
 import { forgetTrip } from '../lib/local';
+import { tripQueryKey } from '../lib/query';
 import { useToast } from './toast-context';
 
 import type { Trip } from '../../shared/types';
@@ -16,6 +18,7 @@ interface Props {
 /** Confirms, then deletes a trip and all its expenses for everyone who has the link. */
 export default function DeleteTripSheet({ trip, expenseCount, onDeleted, onClose }: Props) {
   const toast = useToast();
+  const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -35,6 +38,7 @@ export default function DeleteTripSheet({ trip, expenseCount, onDeleted, onClose
     forgetTrip(trip.key);
     toast(`"${trip.name}" deleted`);
     onDeleted();
+    queryClient.removeQueries({ queryKey: tripQueryKey(trip.key) });
   }
 
   return (

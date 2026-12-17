@@ -1,10 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import Home from './Home';
 import { api } from '../api';
 import { cacheBalances, rememberTrip, setMe } from '../lib/local';
+import { renderApp } from '../test/render';
 import type { TripBalance } from '../../shared/types';
 
 const getBalances = vi.spyOn(api, 'getBalances');
@@ -24,12 +24,7 @@ const balance = (name: string, amount: number): TripBalance => ({
   currency: 'INR',
   people: amount ? [{ person: simran, amount }] : [],
 });
-const renderHome = () =>
-  render(
-    <MemoryRouter>
-      <Home />
-    </MemoryRouter>,
-  );
+const renderHome = () => renderApp(<Home />);
 const section = () => screen.getByRole('region', { name: 'Your balances' });
 
 test('groups what you owe and get back by person, linking to each trip', async () => {

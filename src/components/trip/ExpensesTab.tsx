@@ -9,12 +9,14 @@ interface Props {
   trip: Trip;
   entries: Entry[];
   me: MemberId | null;
+  /** Entries still on their way to the server. */
+  savingIds: ReadonlySet<string>;
   onOpen: (entry: Entry) => void;
   onAddExpense: () => void;
 }
 
 /** Expenses and payments, newest first, grouped by day. */
-export default function ExpensesTab({ trip, entries, me, onOpen, onAddExpense }: Props) {
+export default function ExpensesTab({ trip, entries, me, savingIds, onOpen, onAddExpense }: Props) {
   const cur = trip.currency;
   const nameOf = (id: MemberId) => memberName(trip.members, id);
 
@@ -46,6 +48,7 @@ export default function ExpensesTab({ trip, entries, me, onOpen, onAddExpense }:
               </div>
               <div className="r-amt">
                 <span className="amt">{fmt(e.amount, cur)}</span>
+                {savingIds.has(e.id) && <span className="r-sub">Saving…</span>}
               </div>
             </button>
           ) : (
@@ -58,7 +61,11 @@ export default function ExpensesTab({ trip, entries, me, onOpen, onAddExpense }:
               </div>
               <div className="r-amt">
                 <span className="amt">{fmt(e.amount, cur)}</span>
-                {me && e.shares[me] ? <span className="r-sub">your share {fmt(e.shares[me], cur)}</span> : null}
+                {savingIds.has(e.id) ? (
+                  <span className="r-sub">Saving…</span>
+                ) : me && e.shares[me] ? (
+                  <span className="r-sub">your share {fmt(e.shares[me], cur)}</span>
+                ) : null}
               </div>
             </button>
           ),
