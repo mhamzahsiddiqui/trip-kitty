@@ -14,7 +14,7 @@ export default function Home() {
       <section className="intro">
         <div>
           <h1>Your trips</h1>
-          <p className="muted">Add what everyone paid, and Trip Kitty works out who owes whom with the fewest payments.</p>
+          <p className="muted">Add what everyone paid, and Trip Kitty works out who owes whom and how to settle up in a few payments.</p>
         </div>
         <button className="btn primary" onClick={() => setCreating(true)}>
           New trip
