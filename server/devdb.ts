@@ -16,6 +16,7 @@ const matches = (doc: Doc, q: Query): boolean =>
   Object.entries(q).every(([k, v]) => {
     if (k === '$or') return (v as Query[]).some((sub) => matches(doc, sub));
     if (v && typeof v === 'object' && '$exists' in v) return (get(doc, k) !== undefined) === v.$exists;
+    if (v && typeof v === 'object' && '$in' in v) return (v.$in as unknown[]).includes(get(doc, k));
     return get(doc, k) === v;
   });
 const clone = <T>(d: T): T => structuredClone(d);

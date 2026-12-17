@@ -70,6 +70,53 @@ test('full trip flow', async () => {
   expect((await call('GET', `/trips/${key}`)).status).toBe(404);
 });
 
+test('balances: your side of every trip in one request', async () => {
+  const newTrip = async (name: string, people: object[]) => {
+    const { trip } = (await call('POST', '/trips', { name, currency: 'INR', members: people })).body;
+    return { key: trip.key as string, ids: (trip.members as Member[]).map((m) => m.id) as [string, string, string] };
+  };
+  const goa = await newTrip('Goa', [{ name: 'Hamzah' }, { name: 'Ravi', phone: '98765 43210' }, { name: 'Sara' }]);
+  const manali = await newTrip('Manali', [{ name: 'Hamzah' }, { name: 'Sara' }]);
+  const spend = (key: string, amount: number, paidBy: string, among: string[]) =>
+    call('POST', `/trips/${key}/entries`, {
+      desc: 'Food',
+      amount,
+      paidBy,
+      split: { type: 'equal', include: Object.fromEntries(among.map((id) => [id, true])) },
+    });
+  await spend(goa.key, 90000, goa.ids[0], goa.ids);
+  await spend(manali.key, 50000, manali.ids[1], manali.ids.slice(0, 2));
+
+  const ask = (trips: unknown) => call('POST', '/balances', { trips });
+  const res = await ask([
+    { key: goa.key, me: goa.ids[0] },
+    { key: manali.key, me: manali.ids[0] },
+    { key: 'deleted-trip-deleted-trip', me: 'x' },
+  ]);
+  expect(res.status).toBe(200);
+  expect(res.body.trips).toEqual([
+    {
+      key: goa.key,
+      name: 'Goa',
+      currency: 'INR',
+      people: [
+        { person: { name: 'Ravi', phone: '98765 43210', email: '' }, amount: 30000 },
+        { person: { name: 'Sara', phone: '', email: '' }, amount: 30000 },
+      ],
+    },
+    { key: manali.key, name: 'Manali', currency: 'INR', people: [{ person: { name: 'Sara', phone: '', email: '' }, amount: -25000 }] },
+  ]);
+
+  // Payments between other people are not yours to see here, and an unknown "me" is reported rather than shown as settled.
+  expect((await ask([{ key: goa.key, me: goa.ids[1] }])).body.trips[0].people).toEqual([{ person: { name: 'Hamzah', phone: '', email: '' }, amount: -30000 }]);
+  expect((await ask([{ key: goa.key, me: 'someone-else' }])).body.trips[0].people).toBeNull();
+
+  expect((await ask('nope')).status).toBe(400);
+  expect((await ask(Array.from({ length: 31 }, () => ({ key: goa.key, me: 'x' })))).status).toBe(400);
+  // Values that aren't strings must never reach the query as operators.
+  expect((await ask([{ key: { $ne: '' }, me: 'x' }])).body.trips).toEqual([]);
+});
+
 test('describeDbError explains common Atlas failures', () => {
   const err = (name: string, message: string) => Object.assign(new Error(message), { name });
   const tlsReject = err(
