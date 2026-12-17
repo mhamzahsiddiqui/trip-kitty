@@ -88,3 +88,24 @@ export interface TripWithEntries {
   trip: Trip;
   entries: Entry[];
 }
+
+/** Asks where `me` stands on a trip. */
+export interface BalanceQuery {
+  key: Trip['key'];
+  me: MemberId;
+}
+
+/** What one person owes you on a trip (positive), or what you owe them (negative). */
+export interface PersonBalance {
+  person: Pick<Member, 'name' | 'phone' | 'email'>;
+  amount: Paise;
+}
+
+/** Your side of a trip's settle-up plan. */
+export interface TripBalance {
+  key: Trip['key'];
+  name: string;
+  currency: Currency;
+  /** Empty when you're settled up; null when `me` is no longer on the trip. */
+  people: PersonBalance[] | null;
+}

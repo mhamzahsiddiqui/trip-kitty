@@ -17,6 +17,7 @@ Split trip expenses with friends. There's no limit on how many expenses you can 
 - Trips with people. Each person can have a mobile number and email (both optional).
 - Expenses split equally, by exact amounts, by percentages or by shares.
 - Balances, and a short settle-up plan: at most n−1 payments for n people ([how it works](#how-settle-up-works)).
+- What you owe and get back across all your trips on the home page, grouped by person. People are matched by full name, and kept apart when their phone or email differs.
 - **Mark as paid** to record settle-up payments.
 - **Invite** and **Remind** buttons:
   - An automatic email through Resend, with limits so your free quota isn't burned: one invite per person every 10 minutes, one reminder per person per hour, and 25 emails per trip per day.

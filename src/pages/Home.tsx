@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import NewTripSheet from '../components/NewTripSheet';
 import DeleteTripSheet from '../components/DeleteTripSheet';
+import StandingSection from '../components/StandingSection';
 import { recentTrips, type RecentTrip } from '../lib/local';
 import { firstName } from '../lib/util';
 
@@ -20,6 +21,8 @@ export default function Home() {
           New trip
         </button>
       </section>
+
+      {trips.length > 0 && <StandingSection trips={trips} />}
 
       {trips.length ? (
         <div className="tickets">

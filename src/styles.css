@@ -72,6 +72,21 @@ button,input,select,textarea{font:inherit;color:inherit}
 .t-stub{width:92px;border-left:2px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:12px 6px;background:var(--accent-soft)}
 .t-count{font-family:var(--f-num);font-size:1.6rem;font-weight:600;color:var(--accent)}
 
+/* home: where you stand across trips */
+.standing{display:grid;gap:10px;margin-bottom:24px}
+.standing:empty{display:none}
+.standing .owed{color:var(--owed)} .standing .owe{color:var(--owe)}
+.standing .hint a{color:var(--accent);font-weight:600}
+.stand-note{padding:14px 18px}
+.stand-totals{display:grid;grid-template-columns:1fr 1fr}
+.stand-totals>div{padding:14px 18px;display:flex;flex-direction:column;min-width:0}
+.stand-totals>div+div{border-left:1px solid var(--line)}
+.stand-totals .amt{font-size:clamp(1.15rem,4.5vw,1.5rem);line-height:1.3}
+.standing .row{padding-inline:18px;border-top:1px solid var(--line)}
+.stand-person{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;padding:10px 18px;background:var(--sunk);border-top:1px solid var(--line)}
+.stand-overall{font-weight:600}
+.stand-overall .muted{font-weight:400}
+
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:var(--r);padding:32px 24px;text-align:center;display:grid;gap:10px;justify-items:center}
 .empty p{max-width:42ch}
 

@@ -1,8 +1,10 @@
 // Per-device memory: trips you've opened, and which person you are on each trip.
-import type { MemberId, Trip } from '../../shared/types';
+import { MAX_RECENT_TRIPS } from '../../shared/limits';
+import type { MemberId, Trip, TripBalance } from '../../shared/types';
 
 const RECENT = 'tk.recent';
 const ME = 'tk.me.';
+const BALANCES = 'tk.balances';
 
 export interface RecentTrip {
   key: string;
@@ -32,7 +34,7 @@ export const recentTrips = () => read<RecentTrip[]>(RECENT, []);
 export function rememberTrip(trip: Pick<Trip, 'key' | 'name' | 'currency' | 'members'>) {
   const list = recentTrips().filter((t) => t.key !== trip.key);
   list.unshift({ key: trip.key, name: trip.name, currency: trip.currency, people: trip.members.map((m) => m.name), seenAt: Date.now() });
-  write(RECENT, list.slice(0, 30));
+  write(RECENT, list.slice(0, MAX_RECENT_TRIPS));
 }
 export function forgetTrip(key: string) {
   write(
@@ -46,4 +48,12 @@ export function forgetTrip(key: string) {
   }
 }
 export const getMe = (key: string) => read<MemberId | null>(ME + key, null);
-export const setMe = (key: string, memberId: MemberId | null) => write(ME + key, memberId);
+export function setMe(key: string, memberId: MemberId | null) {
+  // Balances already loaded for this trip were someone else's.
+  if (memberId !== getMe(key)) cacheBalances((cachedBalances() ?? []).filter((b) => b.key !== key));
+  write(ME + key, memberId);
+}
+
+/** The last balances the home page loaded, so it has something to show while it refreshes. */
+export const cachedBalances = () => read<TripBalance[] | null>(BALANCES, null);
+export const cacheBalances = (trips: TripBalance[]) => write(BALANCES, trips);

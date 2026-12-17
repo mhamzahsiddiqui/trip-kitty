@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import { getDb, type EntryDoc, type TripDoc } from './db';
 import { emailEnabled, sendEmail, appUrl, type MailContent } from './email';
 import { CURRENCIES, SPLIT_TYPES, computeShares, balances, settlePlan, fmt } from '../shared/money';
-import type { Currency, EntryInput, Member, MemberId, Split, SplitType, Trip, Entry } from '../shared/types';
+import { MAX_RECENT_TRIPS } from '../shared/limits';
+import type { Currency, EntryInput, Member, MemberId, Split, SplitType, Trip, TripBalance, Entry } from '../shared/types';
 import type { Db } from 'mongodb';
 
 // Anyone holding a trip's secret link (its `key`) can view and edit that trip.
@@ -83,6 +84,19 @@ async function loadTrip(db: Db, key: string): Promise<TripDoc> {
   return trip;
 }
 const loadEntries = (db: Db, tripId: string) => entries(db).find({ tripId }).sort({ date: -1, createdAt: -1 }).limit(5000).toArray() as Promise<EntryDoc[]>;
+
+/** One person's side of the same settle-up plan the trip's Balances tab shows. */
+function balanceFor(trip: TripDoc, tripEntries: EntryDoc[], me: MemberId): TripBalance {
+  const summary = { key: trip.key, name: trip.name, currency: trip.currency };
+  if (!trip.members.some((m) => m.id === me)) return { ...summary, people: null };
+  const people = settlePlan(balances(trip.members, tripEntries).net).flatMap(({ from, to, amount }) => {
+    if (from !== me && to !== me) return [];
+    const other = trip.members.find((m) => m.id === (from === me ? to : from));
+    const { name, phone, email } = other ?? { name: 'Someone', phone: '', email: '' };
+    return [{ person: { name, phone, email }, amount: to === me ? amount : -amount }];
+  });
+  return { ...summary, people };
+}
 
 function buildEntry(body: Body, trip: TripDoc): EntryInput & { shares?: Record<MemberId, number> } {
   const ids = new Set(trip.members.map((m) => m.id));
@@ -172,6 +186,32 @@ export function createApp() {
         database = describeDbError(e) || String(message);
       }
       res.status(database === 'ok' ? 200 : 503).json({ ok: database === 'ok', database, emailEnabled: emailEnabled() });
+    }),
+  );
+
+  // Where you stand on several trips at once, for the home page.
+  // A POST because trip keys are secrets: in the body they stay out of URLs and access logs.
+  r.post(
+    '/balances',
+    wrap(async (req, res) => {
+      const asked = bodyOf(req).trips;
+      if (!Array.isArray(asked)) throw bad('List the trips to check');
+      if (asked.length > MAX_RECENT_TRIPS) throw bad(`Ask about up to ${MAX_RECENT_TRIPS} trips at a time`);
+      const meByKey = new Map((asked as unknown[]).map(obj).map((q) => [idOf(q.key), idOf(q.me)]));
+
+      const db = await getDb();
+      const found = await trips(db)
+        .find({ key: { $in: [...meByKey.keys()] } })
+        .toArray();
+      const all = await entries(db)
+        .find({ tripId: { $in: found.map((t) => t._id) } })
+        .toArray();
+      const byTrip = new Map<string, EntryDoc[]>(found.map((t) => [t._id, []]));
+      for (const e of all) byTrip.get(e.tripId)?.push(e);
+
+      res.set('Cache-Control', 'no-store');
+      // Trips that no longer exist are left out rather than failing the whole request.
+      res.json({ trips: found.map((t) => balanceFor(t, byTrip.get(t._id) ?? [], meByKey.get(t.key) ?? '')) });
     }),
   );
 

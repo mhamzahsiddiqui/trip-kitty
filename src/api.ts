@@ -1,5 +1,5 @@
 // Small client for the Node.js API (served from /api on Netlify and in dev).
-import type { EmailType, Entry, EntryInput, MemberId, MemberInput, Trip, TripWithEntries } from '../shared/types';
+import type { BalanceQuery, EmailType, Entry, EntryInput, MemberId, MemberInput, Trip, TripBalance, TripWithEntries } from '../shared/types';
 
 export class ApiError extends Error {
   constructor(
@@ -49,6 +49,7 @@ export interface EmailRequest {
 export const api = {
   createTrip: (trip: NewTrip) => request<TripWithEntries>('POST', '/trips', trip),
   getTrip: (key: string) => request<TripWithEntries>('GET', k(key)),
+  getBalances: (trips: BalanceQuery[]) => request<{ trips: TripBalance[] }>('POST', '/balances', { trips }),
   updateTrip: (key: string, patch: Partial<Pick<Trip, 'name' | 'currency'>>) => request<TripResponse>('PATCH', k(key), patch),
   deleteTrip: (key: string) => request('DELETE', k(key)),
   addMember: (key: string, m: MemberInput) => request<TripResponse>('POST', `${k(key)}/members`, m),
